@@ -22,6 +22,7 @@ urlpatterns = [
     # Аунтификация # 2FA
     path("2fa/setup/", views.Setup2FAView.as_view(), name="setup_2fa"),
     path("2fa/verify/", views.Verify2FAView.as_view(), name="verify_2fa"),
+    path("2fa/disable/", views.Disable2FAView.as_view(), name="disable_2fa"),
 
     # Профиль
     path("profile/edit/", views.ProfileUpdateView.as_view(), name="profile_edit"),

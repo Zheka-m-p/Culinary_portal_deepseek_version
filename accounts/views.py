@@ -363,3 +363,32 @@ class Verify2FAView(View):
         # Код неверный
         messages.error(request, "Неверный код 2FA. Попробуйте еще раз.")
         return render(request, self.template_name)
+
+
+class Disable2FAView(LoginRequiredMixin, View):
+    """Отключение 2FA. Требует ввода пароля (re-authentication)."""
+    template_name = "accounts/auth/disable_2fa.html"
+
+    def get(self, request):
+        if not request.user.otp_secret:
+            messages.info(request, "У вас 2FA и так не включена.")
+            return redirect("accounts:profile")
+        return render(request, self.template_name)
+
+    def post(self, request):
+        password = request.POST.get("password", "")
+
+        # Проверяем пароль. Если неверный — не отключаем ничего.
+        if not request.user.check_password(password):
+            messages.error(request, "Неверный пароль. 2FA не отключена.")
+            return render(request, self.template_name)
+
+        # Пароль верный — стираем секрет
+        request.user.otp_secret = ""
+        request.user.save(update_fields=["otp_secret"])
+        messages.success(
+            request,
+            "Двухфакторная аутентификация отключена. "
+            "Не забудьте удалить запись «Кулинарный портал» из Google Authenticator на телефоне."
+        )
+        return redirect("accounts:profile")
