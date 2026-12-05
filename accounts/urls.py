@@ -19,6 +19,10 @@ urlpatterns = [
     ),
     path("resend-activation/", views.ResendActivationView.as_view(), name="resend_activation"),
 
+    # Аунтификация # 2FA
+    path("2fa/setup/", views.Setup2FAView.as_view(), name="setup_2fa"),
+    path("2fa/verify/", views.Verify2FAView.as_view(), name="verify_2fa"),
+
     # Профиль
     path("profile/edit/", views.ProfileUpdateView.as_view(), name="profile_edit"),
     path("profile/", views.ProfileView.as_view(), name="profile"),
@@ -31,14 +35,6 @@ urlpatterns = [
     # Восстановление пароля (для тех, кто забыл)
     path("password/reset/", views.PasswordResetView.as_view(), name="password_reset"),
     path("password/reset/done/", views.PasswordResetDoneView.as_view(), name="password_reset_done"),
-    path(
-        "password/reset/<uidb64>/<token>/",
-        views.PasswordResetConfirmView.as_view(),
-        name="password_reset_confirm",
-    ),
-    path(
-        "password/reset/complete/",
-        views.PasswordResetCompleteView.as_view(),
-        name="password_reset_complete",
-    ),
+    path("password/reset/<uidb64>/<token>/", views.PasswordResetConfirmView.as_view(), name="password_reset_confirm",),
+    path("password/reset/complete/",views.PasswordResetCompleteView.as_view(),name="password_reset_complete",),
 ]

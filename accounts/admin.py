@@ -47,7 +47,7 @@ class UserAdmin(DjangoUserAdmin):
     list_filter = ("is_active", "is_staff", "is_superuser")
     search_fields = ("email", "username", "first_name", "last_name")
     ordering = ("email",)
-    readonly_fields = ("avatar_preview",)
+    readonly_fields = ("avatar_preview", 'otp_secret', )
 
     # --- Превью аватара в списке юзеров (столбец слева) ---
     @admin.display(description=_("аватар"))

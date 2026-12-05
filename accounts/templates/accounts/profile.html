@@ -39,6 +39,18 @@
                             {{ profile_user.bio|linebreaksbr }}
                         </div>
                     {% endif %}
+                                <!-- Блок 2FA (виден только владельцу) -->
+                    {% if is_own_profile %}
+                        <div class="mt-3 p-2 border rounded bg-white">
+                            <span class="small fw-bold"><i class="bi bi-shield-lock"></i> Двухфакторная аутентификация:</span>
+                            {% if profile_user.otp_secret %}
+                                <span class="badge bg-success ms-1">Включена</span>
+                            {% else %}
+                                <span class="badge bg-secondary ms-1">Выключена</span>
+                                <a href="{% url 'accounts:setup_2fa' %}" class="btn btn-sm btn-outline-primary ms-2">Настроить</a>
+                            {% endif %}
+                        </div>
+                    {% endif %}
                 </div>
                 <div class="col-md-auto mt-3 mt-md-0">
                     <div class="d-flex gap-3 text-center">

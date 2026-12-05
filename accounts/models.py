@@ -86,6 +86,14 @@ class User(AbstractUser):
         help_text=_("Заполните, если хотите забанить пользователя. Оставьте пустым для разбана."),
     )
 
+    # --- 2FA (Двухфакторная аутентификация по QR-кодам и гугл-аунтефикатору) ---
+    otp_secret = models.CharField(
+        _("секрет 2FA"),
+        max_length=32,
+        blank=True,
+        help_text=_("Секретный ключ для Google Authenticator. Не редактируйте вручную."),
+    )
+
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []  # username is auto-generated
 

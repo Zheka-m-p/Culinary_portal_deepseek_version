@@ -23,6 +23,12 @@ from .models import User
 from .tokens import verify_token
 from .utils import send_activation_email
 
+# ля двухфакторки аунтификации
+import base64
+from io import BytesIO
+import pyotp
+import qrcode
+
 
 class RegisterView(CreateView):
     """Регистрация с подтверждением email."""
@@ -89,17 +95,25 @@ class LoginView(DjangoLoginView):
     template_name = "accounts/login.html"
     redirect_authenticated_user = True
 
+    # def form_valid(self, form):
+    #     response = super().form_valid(form)
+    #     messages.success(self.request, f"С возвращением, {self.request.user.username}!")
+    #     return response
+
     def form_valid(self, form):
+        """Вызывается, когда юзер ввел ПРАВИЛЬНЫЙ логин и пароль."""
+        user = form.get_user()
+
+        # Если у юзера включена 2FA (есть секретный ключ)
+        if user.otp_secret:
+            # МЫ НЕ ЛОГИНИМ ЕГО СЕЙЧАС! Сохраняем его ID в сессии (временный пропуск)
+            self.request.session["pre_2fa_user_id"] = user.pk
+            return redirect("accounts:verify_2fa") # Отправляем на страницу ввода кода
+
+        # Если 2FA нет — логиним как обычно
         response = super().form_valid(form)
         messages.success(self.request, f"С возвращением, {self.request.user.username}!")
         return response
-
-    # def form_invalid(self, form):
-    #     if any(err.code == "inactive" for err in form.non_field_errors().as_data()):
-    #         pass
-    #     else:
-    #         messages.error(self.request, "Неверный email/логин или пароль.")
-    #     return super().form_invalid(form)
 
     def form_invalid(self, form):
         return super().form_invalid(form)
@@ -250,3 +264,102 @@ class PasswordResetConfirmView(DjangoPasswordResetConfirmView):
 class PasswordResetCompleteView(DjangoPasswordResetCompleteView):
     """Шаг 4: «пароль изменён, войдите с новым»."""
     template_name = "accounts/password/reset_complete.html"
+
+
+class Setup2FAView(LoginRequiredMixin, View):
+    """Представление для настройки и включения двухфакторной аутентификации (2FA)."""
+    template_name = "accounts/auth/setup_2fa.html"
+
+    def _get_qr_base64(self, email, secret):
+        """Генерирует QR-код для приложения-аутентификатора и возвращает его в виде строки base64."""
+        # Создаём объект TOTP на основе секретного ключа
+        totp = pyotp.TOTP(secret)
+        # Формируем стандартную URI-ссылку, которую понимают Google Authenticator, Яндекс Ключ и др.
+        provisioning_uri = totp.provisioning_uri(
+            name=email,
+            issuer_name="Кулинарный портал"
+        )
+        # Создаём изображение QR-кода и сохраняем его в оперативную память (без записи файла на диск)
+        img = qrcode.make(provisioning_uri)
+        buffer = BytesIO()
+        img.save(buffer, format="PNG")
+        # Кодируем байты картинки в строку base64 для прямой вставки в тег <img> в HTML
+        return base64.b64encode(buffer.getvalue()).decode("utf-8")
+
+    def get(self, request):
+        """Отображает страницу с новым QR-кодом и секретным ключом."""
+        # Если у пользователя уже сохранён секретный ключ, повторно настраивать 2FA не нужно
+        if request.user.otp_secret:
+            messages.info(request, "Двухфакторная аутентификация уже включена.")
+            return redirect("accounts:profile")
+
+        # Генерируем случайный 32-символьный секретный ключ в формате Base32
+        secret = pyotp.random_base32()
+        # Сохраняем ключ в сессию (безопаснее, чем передавать и принимать его через скрытое поле формы)
+        request.session["pending_otp_secret"] = secret
+
+        return render(request, self.template_name, {
+            "secret": secret,
+            "qr_base64": self._get_qr_base64(request.user.email, secret),
+        })
+
+    def post(self, request):
+        """Проверяет введённый пользователем 6-значный код и активирует 2FA."""
+        # Достаём временный секретный ключ из текущей сессии
+        secret = request.session.get("pending_otp_secret")
+        if not secret:
+            messages.error(request, "Сессия истекла. Попробуйте настроить 2FA заново.")
+            return redirect("accounts:setup_2fa")
+
+        # Получаем код из формы и убираем случайные пробелы (например, при копировании "123 456")
+        code = request.POST.get("code", "").replace(" ", "").strip()
+        totp = pyotp.TOTP(secret)
+
+        # Проверяем код с допуском valid_window=1 (±30 сек на случай небольшой разницы во времени на телефоне и сервере)
+        if code and totp.verify(code, valid_window=1):
+            # Записываем подтверждённый ключ в профиль пользователя и сохраняем только это поле
+            request.user.otp_secret = secret
+            request.user.save(update_fields=["otp_secret"])
+            # Удаляем временный ключ из сессии за ненадобностью
+            del request.session["pending_otp_secret"]
+
+            messages.success(request, "Двухфакторная аутентификация успешно включена!")
+            return redirect("accounts:profile")
+
+        # Если код не подошёл — выводим ошибку и снова показываем страницу с тем же QR-кодом
+        messages.error(request, "Неверный код. Попробуйте еще раз.")
+        return render(request, self.template_name, {
+            "secret": secret,
+            "qr_base64": self._get_qr_base64(request.user.email, secret),
+        })
+
+
+class Verify2FAView(View):
+    """Страница ввода 6-значного кода при входе."""
+    template_name = "accounts/auth/verify_2fa.html"
+
+    def get(self, request):
+        # Если нет пропуска в сессии — значит, юзер зашел сюда напрямую (без пароля)
+        if "pre_2fa_user_id" not in request.session:
+            return redirect("accounts:login")
+        return render(request, self.template_name)
+
+    def post(self, request):
+        user_id = request.session.get("pre_2fa_user_id")
+        if not user_id:
+            return redirect("accounts:login")
+
+        user = get_object_or_404(User, pk=user_id)
+        code = request.POST.get("code", "").replace(" ", "").strip()
+        totp = pyotp.TOTP(user.otp_secret)
+
+        if totp.verify(code, valid_window=1):
+            # Код верный! Удаляем временный пропуск и логиним
+            del request.session["pre_2fa_user_id"]
+            login(request, user)
+            messages.success(request, f"С возвращением, {user.username}!")
+            return redirect("recipes:recipe_list")
+
+        # Код неверный
+        messages.error(request, "Неверный код 2FA. Попробуйте еще раз.")
+        return render(request, self.template_name)

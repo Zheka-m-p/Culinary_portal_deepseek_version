@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block title %}Настройка 2FA — Кулинарный портал{% endblock %}
+
+{% block content %}
+    <div class="row justify-content-center mt-4">
+        <div class="col-md-6 col-lg-5">
+            <div class="card shadow-sm">
+                <div class="card-header bg-dark text-white">
+                    <h2 class="h4 mb-0"><i class="bi bi-shield-lock"></i> Настройка 2FA</h2>
+                </div>
+                <div class="card-body text-center">
+                    <p class="text-muted mb-3">
+                        Отсканируйте этот QR-код в приложении <strong>Google Authenticator</strong> (или Яндекс.Ключ, Microsoft Authenticator).
+                    </p>
+
+                    <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR Code" class="img-fluid border rounded mb-3" style="max-width: 200px;">
+
+                    <p class="small text-muted mb-4">
+                        Если не получается отсканировать, введите этот код вручную:<br>
+                        <code class="fs-5">{{ secret }}</code>
+                    </p>
+
+                    <form method="post" novalidate>
+                        {% csrf_token %}
+                        <!-- Скрытое поле, чтобы передать секрет из GET в POST -->
+                        <input type="hidden" name="secret" value="{{ secret }}">
+
+                        <div class="mb-3 text-start">
+                            <label for="code" class="form-label fw-bold">Введите 6-значный код из приложения:</label>
+                            <input type="text" name="code" id="code" class="form-control form-control-lg text-center"
+                                   placeholder="000000" maxlength="6" pattern="\d{6}" required autofocus>
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <button type="submit" class="btn btn-primary btn-lg">Включить 2FA</button>
+                            <a href="{% url 'accounts:profile' %}" class="btn btn-outline-secondary">Отмена</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
