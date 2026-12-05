@@ -79,6 +79,13 @@ class User(AbstractUser):
         help_text=_("Необязательно. Расскажите о своих кулинарных предпочтениях."),
     )
 
+    # --- НОВОЕ ПОЛЕ ДЛЯ БАНА ---
+    ban_reason = models.TextField(
+        _("причина блокировки"),
+        blank=True,
+        help_text=_("Заполните, если хотите забанить пользователя. Оставьте пустым для разбана."),
+    )
+
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []  # username is auto-generated
 
@@ -91,6 +98,18 @@ class User(AbstractUser):
         from django.urls import reverse
         # Возвращает URL публичного профиля (например: /accounts/profile/username/)
         return reverse("accounts:profile_detail", kwargs={"username": self.username})
+
+    def save(self, *args, **kwargs):
+        """Защита от 'зомби-состояния'.
+
+        Если в поле ban_reason есть текст, мы принудительно выключаем is_active.
+        Таким образом, даже если админ в админке случайно поставит галочку is_active,
+        система при сохранении снова её снимет.
+        """
+        if self.ban_reason:
+            self.is_active = False
+
+        super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
         """При удалении юзера — удалить его аватар с диска.

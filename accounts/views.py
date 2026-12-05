@@ -192,7 +192,7 @@ class ProfileUpdateView(LoginRequiredMixin, UpdateView):
 
 class PasswordChangeView(DjangoPasswordChangeView):
     """Смена пароля для залогиненного юзера."""
-    template_name = "accounts/password_change_form.html"
+    template_name = "accounts/password/change_form.html"
     success_url = reverse_lazy("accounts:password_change_done")
 
     def form_valid(self, form):
@@ -203,7 +203,7 @@ class PasswordChangeView(DjangoPasswordChangeView):
 
 class PasswordChangeDoneView(DjangoPasswordChangeDoneView):
     """Страница «Пароль изменён» после успешной смены."""
-    template_name = "accounts/password_change_done.html"
+    template_name = "accounts/password/change_done.html"
 
 
 # ============================================================
@@ -221,7 +221,7 @@ class PasswordResetView(DjangoPasswordResetView):
     - Редиректит на password_reset_done ВСЕГДА — даже если email не найден.
       Это защита от user enumeration: нельзя понять, существует ли аккаунт.
     """
-    template_name = "accounts/password_reset_form.html"
+    template_name = "accounts/password/reset_form.html"
     email_template_name = "emails/password_reset_email.txt"
     html_email_template_name = "emails/password_reset_email.html"
     subject_template_name = "emails/password_reset_subject.txt"
@@ -231,7 +231,7 @@ class PasswordResetView(DjangoPasswordResetView):
 
 class PasswordResetDoneView(DjangoPasswordResetDoneView):
     """Шаг 2: «проверьте почту» — нейтральное сообщение."""
-    template_name = "accounts/password_reset_done.html"
+    template_name = "accounts/password/reset_done.html"
 
 
 class PasswordResetConfirmView(DjangoPasswordResetConfirmView):
@@ -240,10 +240,10 @@ class PasswordResetConfirmView(DjangoPasswordResetConfirmView):
     Django сам проверит токен. Если он невалиден/истёк — покажет форму
     с ошибкой «ссылка недействительна», а не 500.
     """
-    template_name = "accounts/password_reset_confirm.html"
+    template_name = "accounts/password/reset_confirm.html"
     success_url = reverse_lazy("accounts:password_reset_complete")
 
 
 class PasswordResetCompleteView(DjangoPasswordResetCompleteView):
     """Шаг 4: «пароль изменён, войдите с новым»."""
-    template_name = "accounts/password_reset_complete.html"
+    template_name = "accounts/password/reset_complete.html"
