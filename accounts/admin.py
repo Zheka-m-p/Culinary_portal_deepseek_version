@@ -25,6 +25,7 @@ class UserAdmin(DjangoUserAdmin):
                     "is_superuser",
                     "groups",
                     "user_permissions",
+                    "ban_reason", # <--- ДОБАВИЛИ СЮДА
                 ),
             },
         ),
@@ -39,7 +40,11 @@ class UserAdmin(DjangoUserAdmin):
             },
         ),
     )
-    list_display = ( "username", "email", "is_staff",  "avatar_thumbnail",)
+    # Добавили is_active и ban_reason в список, чтобы видеть статус сразу
+    list_display = ("avatar_thumbnail", "email", "username", "is_staff", "is_active", "ban_reason")
+    list_display_links = ("avatar_thumbnail", "username") # кликабельные переходы
+    list_editable = ("is_active", "ban_reason",) # убирать бан не пеходя к конкретному человеку
+    list_filter = ("is_active", "is_staff", "is_superuser")
     search_fields = ("email", "username", "first_name", "last_name")
     ordering = ("email",)
     readonly_fields = ("avatar_preview",)
@@ -63,3 +68,23 @@ class UserAdmin(DjangoUserAdmin):
                 obj.avatar.url,
             )
         return "—"
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        """Делаем причину бана окошком поменьше"""
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name == "ban_reason":
+            field.widget.attrs["rows"] = 1
+            field.widget.attrs["style"] = "width: 200px; resize: vertical;"
+        return field
+
+    # --- КАСТОМНЫЕ ДЕЙСТВИЯ В АДМИНКЕ ---
+
+    @admin.action(description="Разбанить выбранных пользователей")
+    def unban_users(self, request, queryset):
+        """Очищает причину бана и активирует аккаунт.
+        Теперь не нужно стирать причину бана для разбана"""
+        # Обновляем разом всех выбранных в списке
+        queryset.update(ban_reason="", is_active=True)
+        self.message_user(request, f"Успешно разбанено пользователей: {queryset.count()}")
+
+    actions = ["unban_users"]

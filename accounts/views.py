@@ -94,11 +94,14 @@ class LoginView(DjangoLoginView):
         messages.success(self.request, f"С возвращением, {self.request.user.username}!")
         return response
 
+    # def form_invalid(self, form):
+    #     if any(err.code == "inactive" for err in form.non_field_errors().as_data()):
+    #         pass
+    #     else:
+    #         messages.error(self.request, "Неверный email/логин или пароль.")
+    #     return super().form_invalid(form)
+
     def form_invalid(self, form):
-        if any(err.code == "inactive" for err in form.non_field_errors().as_data()):
-            pass
-        else:
-            messages.error(self.request, "Неверный email/логин или пароль.")
         return super().form_invalid(form)
 
 

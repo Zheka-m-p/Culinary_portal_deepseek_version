@@ -64,12 +64,12 @@ class LoginForm(AuthenticationForm):
             field.widget.attrs.update({"class": "form-control"})
 
     def clean(self):
-        """Ловим неактивированных юзеров до того, как Django выдаст "invalid_login".
+        """Ловим неактивированных и забаненных юзеров до того, как Django выдаст "invalid_login".
 
         Стандартный authenticate() возвращает None, если user.is_active=False,
         и форма показывает "неверный логин/пароль", что сбивает юзера с толку.
         Мы проверяем вручную: если юзер есть, пароль верный, но не активирован —
-        выдаём понятное сообщение.
+        выдаём понятное сообщение или же показываем причину бана, если забанен.
         """
         username = self.cleaned_data.get("username")
         password = self.cleaned_data.get("password")
@@ -78,12 +78,22 @@ class LoginForm(AuthenticationForm):
             user = User.objects.filter(
                 Q(email__iexact=username) | Q(username__iexact=username)
             ).first()
+
+            # Если юзер найден, пароль верный, но is_active = False
             if user and not user.is_active and user.check_password(password):
-                raise forms.ValidationError(
-                    "Ваш аккаунт ещё не активирован. Проверьте почту. "
-                    "Если письмо не пришло — запросите новое внизу страницы.",
-                    code="inactive",
-                )
+                if user.ban_reason:
+                    # Юзер забанен, показываем причину
+                    raise forms.ValidationError(
+                        f"Ваш аккаунт заблокирован. Причина: {user.ban_reason}",
+                        code="banned",
+                    )
+                else:
+                    # Юзер просто не активировал email
+                    raise forms.ValidationError(
+                        "Ваш аккаунт ещё не активирован. Проверьте почту. "
+                        "Если письмо не пришло — запросите новое внизу страницы.",
+                        code="inactive",
+                    )
 
         return super().clean()
 
