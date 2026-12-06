@@ -29,6 +29,8 @@ from io import BytesIO
 import pyotp
 import qrcode
 
+from allauth.account.models import EmailAddress
+
 
 class RegisterView(CreateView):
     """Регистрация с подтверждением email."""
@@ -69,6 +71,12 @@ class ActivateView(View):
         else:
             user.is_active = True
             user.save()
+            # Синхронизируем статус подтверждённой почты с таблицей django-allauth
+            EmailAddress.objects.update_or_create(
+                user=user,
+                email=user.email,
+                defaults={"verified": True, "primary": True},
+            )
             messages.success(request, "Аккаунт успешно активирован! Теперь вы можете войти.")
         return redirect("accounts:login")
 
@@ -157,6 +165,7 @@ class ProfileView(ListView):
                 count_ratings=Count("ratings")
             )
             .select_related("category")
+            .order_by("-created_at")
         )
         if not is_own:
             return qs.filter(is_published=True).order_by("-created_at")
@@ -187,6 +196,12 @@ class ProfileView(ListView):
             context["published_count"] = published_count
             context["drafts_count"] = 0
             context["current_tab"] = "published"
+
+        # Проверяем, привязан ли GitHub к текущему (своему) профилю
+        if is_own:
+            context["has_github"] = self.request.user.socialaccount_set.filter(provider="github").exists()
+        else:
+            context["has_github"] = False
 
         return context
 

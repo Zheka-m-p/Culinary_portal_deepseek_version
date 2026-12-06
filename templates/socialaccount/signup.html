@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}Завершение регистрации — Кулинарный портал{% endblock %}
+
+{% block content %}
+    <div class="row justify-content-center mt-5">
+        <div class="col-md-6 col-lg-5">
+            <div class="card shadow-sm border-warning">
+                <div class="card-header bg-warning text-dark text-center">
+                    <h2 class="h4 mb-0">
+                        <i class="bi bi-exclamation-triangle"></i> Внимание
+                    </h2>
+                </div>
+                <div class="card-body text-center">
+                    {% if form.non_field_errors %}
+                        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                    {% endif %}
+
+                    {% if form.email.errors %}
+                         <!-- Если ошибка именно в почте (занята) -->
+                         <p class="text-muted mb-4">
+                            Аккаунт с такой электронной почтой уже существует на сайте.
+                            Чтобы привязать GitHub, сначала войдите в аккаунт по паролю, а затем подключите GitHub в настройках профиля.
+                        </p>
+                        <a href="{% url 'accounts:login' %}" class="btn btn-primary">
+                            <i class="bi bi-box-arrow-in-right"></i> Войти по паролю
+                        </a>
+                    {% else %}
+                        <!-- Если GitHub скрыл почту и ее надо ввести вручную -->
+                        <p class="text-muted small mb-3">
+                            Вы входите через <strong>{{ account.get_provider.name }}</strong>.
+                            Пожалуйста, подтвердите вашу электронную почту.
+                        </p>
+                        <form method="post" action="{% url 'socialaccount_signup' %}" novalidate>
+                            {% csrf_token %}
+                            {% for field in form %}
+                                <div class="mb-3 text-start">
+                                    <label for="{{ field.id_for_label }}" class="form-label fw-bold">{{ field.label }}</label>
+                                    <input type="email" name="{{ field.name }}" class="form-control"
+                                           value="{{ field.value|default:'' }}" required>
+                                    {% for error in field.errors %}
+                                        <div class="text-danger small">{{ error }}</div>
+                                    {% endfor %}
+                                </div>
+                            {% endfor %}
+                            <button type="submit" class="btn btn-dark w-100 mt-2">
+                                <i class="bi bi-check-circle"></i> Завершить регистрацию
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

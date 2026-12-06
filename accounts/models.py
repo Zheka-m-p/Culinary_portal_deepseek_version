@@ -131,3 +131,10 @@ class User(AbstractUser):
         if avatar:
             avatar.delete(save=False)
         return result
+
+    def set_unusable_password(self):
+        """Не даём django-allauth затирать пароль у уже активного пользователя
+        при входе/связывании через соцсеть (Google/GitHub)."""
+        if self.pk and self.is_active and self.has_usable_password():
+            return
+        super().set_unusable_password()

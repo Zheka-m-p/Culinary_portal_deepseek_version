@@ -103,10 +103,9 @@ class ProfileUpdateForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ("username", "email", "first_name", "last_name", "avatar", "bio")
+        fields = ("username", "first_name", "last_name", "avatar", "bio")
         labels = {
             "username": "Логин",
-            "email": "Email",
             "first_name": "Имя",
             "last_name": "Фамилия",
             "avatar": "Аватар",
@@ -123,14 +122,14 @@ class ProfileUpdateForm(forms.ModelForm):
         for field in self.fields.values():
             field.widget.attrs.update({"class": "form-control"})
 
-    def clean_email(self):
-        email = self.cleaned_data["email"].lower()
-        if User.objects.filter(email__iexact=email).exclude(pk=self.instance.pk).exists():
-            raise forms.ValidationError("Этот email уже занят другим пользователем.")
-        return email
+    """ Поле email отсюда убрано намеренно.
+    Смена почты требует подтверждения (письмо на новый адрес), иначе это уязвимость для захвата аккаунта.
+    """
 
     def clean_username(self):
         username = self.cleaned_data["username"]
         if User.objects.filter(username__iexact=username).exclude(pk=self.instance.pk).exists():
             raise forms.ValidationError("Это имя пользователя уже занято.")
         return username
+
+

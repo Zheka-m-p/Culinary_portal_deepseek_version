@@ -43,6 +43,14 @@ INSTALLED_APPS = [
     'accounts.apps.AccountsConfig',
     'recipes.apps.RecipesConfig',
 
+    # --- django-allauth ---
+    'django.contrib.sites',  # Обязательно для allauth (мультисайтовость)
+    'allauth',
+    'allauth.account',
+    'allauth.socialaccount',
+    'allauth.socialaccount.providers.google',
+    'allauth.socialaccount.providers.github',
+
 ]
 
 MIDDLEWARE = [
@@ -51,8 +59,13 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+
+    'allauth.account.middleware.AccountMiddleware',
+
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+
+
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -98,18 +111,14 @@ CACHES = {
     }
 }
 
-# DATABASES = { # SQLite3
-#     'default': {
-#         'ENGINE': 'django.db.backends.sqlite3',
-#         'NAME': BASE_DIR / 'db.sqlite3',
-#     }
-# }
-
 AUTH_USER_MODEL = 'accounts.User'
 
 AUTHENTICATION_BACKENDS = [
     'accounts.backends.EmailOrUsernameBackend',
+    'allauth.account.auth_backends.AuthenticationBackend',  # Добавили для входов через "соц сети"
 ]
+
+SITE_ID = 1 # нужен, чтобы allauth знал, к какому «сайту» привязывать соцаккаунты
 
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
@@ -180,3 +189,28 @@ EMAIL_USE_TLS = False
 EMAIL_HOST_USER = config("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
 DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="Кулинарный портал <noreply@localhost>")
+
+# --- Настройки django-allauth ---
+ACCOUNT_LOGIN_METHODS = {"email"}
+ACCOUNT_SIGNUP_FIELDS = ["email*"]
+ACCOUNT_EMAIL_VERIFICATION = "optional"  # Не блокируем вход повторной проверкой почты, так как она уже подтверждена в аккаунте или провайдером
+SOCIALACCOUNT_LOGIN_ON_GET = True        # Сразу редирект на Google/GitHub без промежуточной страницы
+
+# Глобально запрещаем авто-вход по email для случайных провайдеров (защита от подмены аккаунта)
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = False
+# Разрешаем сохранять связку с профилем при совпадении email для доверенных провайдеров ниже
+SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
+
+# Настройки прав доступа и доверия для конкретных провайдеров
+SOCIALACCOUNT_PROVIDERS = {
+    "google": {
+        "SCOPE": ["profile", "email"],            # Запрашиваем у Google только имя/аватар и почту
+        "AUTH_PARAMS": {"access_type": "online"},  # Разовый вход без фонового доступа к аккаунту
+        "EMAIL_AUTHENTICATION": True,             # Доверяем почте от Google и пускаем сразу в существующий профиль
+    },
+    "github": {
+        "SCOPE": ["user:email"],                  # Запрашиваем email, даже если он скрыт в настройках приватности GitHub
+        "EMAIL_AUTHENTICATION": True,             # Доверяем почте от GitHub и пускаем сразу в существующий профиль
+    },
+}
+

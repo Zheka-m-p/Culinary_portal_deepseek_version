@@ -38,6 +38,7 @@ class RecipeListView(ListView):
                 count_ratings=Count("ratings")
             )
             .select_related("author", "category")
+            .order_by("-created_at")
         )
         category_slug = self.request.GET.get("category")
         if category_slug:
@@ -90,6 +91,7 @@ class RecipeDetailView(DetailView):
                 count_ratings=Count("ratings")
             )
             .select_related("author", "category")[:3]
+            .order_by("-created_at")
         )
 
         context["comments"] = (

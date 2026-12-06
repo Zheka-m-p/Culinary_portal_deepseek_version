@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% load socialaccount %}
+
 
 {% block title %}{{ profile_user.username }} — Кулинарный портал{% endblock %}
 
@@ -50,6 +52,21 @@
                             {% else %}
                                 <span class="badge bg-secondary ms-1">Выключена</span>
                                 <a href="{% url 'accounts:setup_2fa' %}" class="btn btn-sm btn-outline-primary ms-2">Настроить</a>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                                        <!-- Блок соцсетей (виден только владельцу) -->
+                    {% if is_own_profile %}
+                        <div class="mt-2 p-2 border rounded bg-white">
+                            <span class="small fw-bold"><i class="bi bi-github"></i> GitHub:</span>
+                            {% if has_github %}
+                                <span class="badge bg-success ms-1">Привязан</span>
+                                <a href="{% url 'socialaccount_connections' %}" class="btn btn-sm btn-outline-secondary ms-2">Управление</a>
+                            {% else %}
+                                <span class="badge bg-secondary ms-1">Не привязан</span>
+                                <a href="{% provider_login_url 'github' process='connect' %}" class="btn btn-sm btn-dark ms-2">
+                                    <i class="bi bi-github"></i> Привязать
+                                </a>
                             {% endif %}
                         </div>
                     {% endif %}

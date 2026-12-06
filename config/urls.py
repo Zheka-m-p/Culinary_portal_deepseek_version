@@ -6,6 +6,7 @@ from django.views.generic import RedirectView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("auth/", include("allauth.urls")), # для вхда через аккаунты
     path("accounts/", include("accounts.urls")),
     path("recipes/", include("recipes.urls")),
 
