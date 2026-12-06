@@ -205,7 +205,10 @@ SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
 SOCIALACCOUNT_PROVIDERS = {
     "google": {
         "SCOPE": ["profile", "email"],            # Запрашиваем у Google только имя/аватар и почту
-        "AUTH_PARAMS": {"access_type": "online"},  # Разовый вход без фонового доступа к аккаунту
+        "AUTH_PARAMS": {
+            "access_type": "online", # Разовый вход без фонового доступа к аккаунту
+            "prompt": "select_account",  # Всегда показывать окно выбора Google-аккаунта
+            },
         "EMAIL_AUTHENTICATION": True,             # Доверяем почте от Google и пускаем сразу в существующий профиль
     },
     "github": {

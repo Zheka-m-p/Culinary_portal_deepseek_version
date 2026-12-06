@@ -190,6 +190,11 @@ class ProfileView(ListView):
             context["published_count"] = all_recipes.filter(is_published=True).count()
             context["drafts_count"] = all_recipes.filter(is_published=False).count()
             context["current_tab"] = self.request.GET.get("tab", "all")
+
+            # --- СОЦСЕТИ (только для своего профиля) ---
+            # .first() вернет объект аккаунта или None. Из него мы достанем никнейм в шаблоне.
+            context["github_account"] = self.request.user.socialaccount_set.filter(provider="github").first()
+            context["google_account"] = self.request.user.socialaccount_set.filter(provider="google").first()
         else:
             published_count = all_recipes.filter(is_published=True).count()
             context["total_count"] = published_count
@@ -197,11 +202,9 @@ class ProfileView(ListView):
             context["drafts_count"] = 0
             context["current_tab"] = "published"
 
-        # Проверяем, привязан ли GitHub к текущему (своему) профилю
-        if is_own:
-            context["has_github"] = self.request.user.socialaccount_set.filter(provider="github").exists()
-        else:
-            context["has_github"] = False
+            # Для чужого профиля соцсети не показываем
+            context["github_account"] = None
+            context["google_account"] = None
 
         return context
 
