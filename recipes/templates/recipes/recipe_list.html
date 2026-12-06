@@ -75,10 +75,16 @@
                                     {{ recipe.title }}
                                 </a>
                             </h5>
-                            <p class="card-text text-muted small mb-2">
-                                <i class="bi bi-person"></i> {{ recipe.author.username }}
+                            <p class="card-text small mb-2">
+                                <a href="{% url 'recipes:recipe_list' %}?category={{ recipe.category.slug }}"
+                                   class="badge bg-warning text-dark text-decoration-none">
+                                    <i class="bi bi-tag"></i> {{ recipe.category.name }}
+                                </a>
                                 &middot;
-                                <i class="bi bi-tag"></i> {{ recipe.category.name }}
+                                <i class="bi bi-person text-muted"></i>
+                                <a href="{{ recipe.author.get_absolute_url }}" class="text-decoration-none fw-semibold">
+                                    автор: {{ recipe.author.username }}
+                                </a>
                             </p>
                             <!-- Футер: слева метаданные, справа звёзды -->
                             <div class="mt-auto pt-2 border-top small text-muted d-flex justify-content-between align-items-center gap-2 flex-wrap">

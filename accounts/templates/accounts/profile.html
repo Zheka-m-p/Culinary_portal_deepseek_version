@@ -115,11 +115,23 @@
     </div>
 
     {% if is_own_profile %}
-        <ul class="nav nav-tabs mb-4">
+        <ul class="nav nav-tabs mb-4 flex-nowrap overflow-auto">
             <li class="nav-item">
                 <a class="nav-link {% if current_tab == 'all' %}active{% endif %}"
                    href="{% url 'accounts:profile' %}?tab=all">
                     Все <span class="badge bg-secondary ms-1">{{ total_count }}</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if current_tab == 'draft' %}active{% endif %}"
+                   href="{% url 'accounts:profile' %}?tab=draft">
+                    Черновики <span class="badge bg-warning text-dark ms-1">{{ draft_count }}</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if current_tab == 'pending' %}active{% endif %}"
+                   href="{% url 'accounts:profile' %}?tab=pending">
+                    На модерации <span class="badge bg-info text-dark ms-1">{{ pending_count }}</span>
                 </a>
             </li>
             <li class="nav-item">
@@ -129,9 +141,9 @@
                 </a>
             </li>
             <li class="nav-item">
-                <a class="nav-link {% if current_tab == 'drafts' %}active{% endif %}"
-                   href="{% url 'accounts:profile' %}?tab=drafts">
-                    Черновики <span class="badge bg-warning text-dark ms-1">{{ drafts_count }}</span>
+                <a class="nav-link {% if current_tab == 'rejected' %}active{% endif %}"
+                   href="{% url 'accounts:profile' %}?tab=rejected">
+                    Отклонённые <span class="badge bg-danger ms-1">{{ rejected_count }}</span>
                 </a>
             </li>
         </ul>
@@ -160,10 +172,20 @@
                                 <a href="{{ recipe.get_absolute_url }}" class="text-decoration-none text-dark">
                                     {{ recipe.title }}
                                 </a>
-                                {% if is_own_profile and not recipe.is_published %}
-                                    <span class="badge bg-warning text-dark ms-1">
-                                        <i class="bi bi-eye-slash"></i> Черновик
-                                    </span>
+                                {% if is_own_profile %}
+                                    {% if recipe.status == 'draft' %}
+                                        <span class="badge bg-warning text-dark ms-1">
+                                            <i class="bi bi-eye-slash"></i> Черновик
+                                        </span>
+                                    {% elif recipe.status == 'pending' %}
+                                        <span class="badge bg-info text-dark ms-1">
+                                            <i class="bi bi-hourglass-split"></i> На модерации
+                                        </span>
+                                    {% elif recipe.status == 'rejected' %}
+                                        <span class="badge bg-danger ms-1">
+                                            <i class="bi bi-x-circle"></i> Отклонён
+                                        </span>
+                                    {% endif %}
                                 {% endif %}
                             </h5>
                             <p class="card-text text-muted small mb-2">

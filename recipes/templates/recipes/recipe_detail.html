@@ -36,9 +36,13 @@
             <div class="d-flex justify-content-between align-items-start mb-3">
                 <h1 class="h2 mb-0">
                     {{ recipe.title }}
-                    {% if request.user == recipe.author %}
-                        {% if recipe.is_published %}
+                    {% if request.user == recipe.author or request.user.is_superuser %}
+                        {% if recipe.status == 'published' %}
                             <span class="badge bg-success align-middle" style="font-size: 0.5em;"><i class="bi bi-globe"></i> Опубликован</span>
+                        {% elif recipe.status == 'pending' %}
+                            <span class="badge bg-info text-dark align-middle" style="font-size: 0.5em;"><i class="bi bi-hourglass-split"></i> На модерации</span>
+                        {% elif recipe.status == 'rejected' %}
+                            <span class="badge bg-danger align-middle" style="font-size: 0.5em;"><i class="bi bi-x-circle"></i> Отклонён</span>
                         {% else %}
                             <span class="badge bg-warning text-dark align-middle" style="font-size: 0.5em;"><i class="bi bi-eye-slash"></i> Черновик</span>
                         {% endif %}
@@ -54,14 +58,30 @@
                             <li>
                                 <form method="post" action="{% url 'recipes:recipe_toggle_publish' recipe.slug %}">
                                     {% csrf_token %}
-                                    {% if recipe.is_published %}
-                                        <button type="submit" class="dropdown-item text-warning">
-                                            <i class="bi bi-eye-slash"></i> Перенести в черновики
-                                        </button>
+                                    {% if request.user.is_superuser %}
+                                        <!-- Админ: любые действия -->
+                                        {% if recipe.status == 'published' %}
+                                            <button type="submit" class="dropdown-item text-warning">
+                                                <i class="bi bi-eye-slash"></i> Снять с публикации (админ)
+                                            </button>
+                                        {% else %}
+                                            <button type="submit" class="dropdown-item text-success">
+                                                <i class="bi bi-globe"></i> Опубликовать (админ)
+                                            </button>
+                                        {% endif %}
                                     {% else %}
-                                        <button type="submit" class="dropdown-item text-success">
-                                            <i class="bi bi-globe"></i> Опубликовать
-                                        </button>
+                                        <!-- Автор: зависит от статуса -->
+                                        {% if recipe.status == 'published' %}
+                                            <button type="submit" class="dropdown-item text-warning">
+                                                <i class="bi bi-eye-slash"></i> Снять с публикации (в черновик)
+                                            </button>
+                                        {% elif recipe.status == 'draft' or recipe.status == 'rejected' %}
+                                            <button type="submit" class="dropdown-item text-primary">
+                                                <i class="bi bi-send"></i> Отправить на модерацию
+                                            </button>
+                                        {% elif recipe.status == 'pending' %}
+                                            <span class="dropdown-item text-muted disabled">На проверке у админа...</span>
+                                        {% endif %}
                                     {% endif %}
                                 </form>
                             </li>
@@ -98,6 +118,13 @@
                     <i class="bi bi-tag"></i> {{ recipe.category.name }}
                 </a>
             </div>
+
+                {% if request.user == recipe.author and recipe.status == 'rejected' and recipe.rejection_reason %}
+            <div class="alert alert-danger mt-3">
+                <strong><i class="bi bi-exclamation-triangle"></i> Рецепт отклонён:</strong>
+                {{ recipe.rejection_reason }}
+            </div>
+                {% endif %}
 
             <!-- БЛОК РЕЙТИНГА -->
             <div class="mb-4 p-3 bg-white rounded shadow-sm border" id="rating-section">

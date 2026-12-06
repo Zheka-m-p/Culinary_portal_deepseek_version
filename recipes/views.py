@@ -32,7 +32,7 @@ class RecipeListView(ListView):
     def get_queryset(self):
         queryset = (
             Recipe.objects
-            .filter(is_published=True)
+            .filter(status=Recipe.Status.PUBLISHED)
             .annotate(
                 avg_rating=Avg("ratings__value"),
                 count_ratings=Count("ratings")
@@ -69,12 +69,12 @@ class RecipeDetailView(DetailView):
     def get_queryset(self):
         qs = Recipe.objects.select_related("author", "category")
         if self.request.user.is_authenticated:
-            return qs.filter(Q(is_published=True) | Q(author=self.request.user))
-        return qs.filter(is_published=True)
+            return qs.filter(Q(status=Recipe.Status.PUBLISHED) | Q(author=self.request.user))
+        return qs.filter(status=Recipe.Status.PUBLISHED)
 
     def get_object(self, queryset=None):
         obj = super().get_object(queryset)
-        if obj.is_published:
+        if obj.status == Recipe.Status.PUBLISHED:
             Recipe.objects.filter(pk=obj.pk).update(views_count=F("views_count") + 1)
             obj.refresh_from_db()
         return obj
@@ -84,14 +84,14 @@ class RecipeDetailView(DetailView):
         # Аннотируем рейтинг в похожих рецептах — чтобы звёзды работали в карточках
         context["similar_recipes"] = (
             Recipe.objects
-            .filter(category=self.object.category, is_published=True)
+            .filter(category=self.object.category, status=Recipe.Status.PUBLISHED)
             .exclude(pk=self.object.pk)
             .annotate(
                 avg_rating=Avg("ratings__value"),
                 count_ratings=Count("ratings")
             )
-            .select_related("author", "category")[:3]
-            .order_by("-created_at")
+            .select_related("author", "category")
+            .order_by("-created_at")[:3]
         )
 
         context["comments"] = (
@@ -112,33 +112,69 @@ class RecipeDetailView(DetailView):
 
 
 class RecipeTogglePublishView(LoginRequiredMixin, View):
+    """Переключение статуса рецепта."""
+
     def post(self, request, slug):
         recipe = get_object_or_404(Recipe, slug=slug)
-        if request.user != recipe.author:
+
+        # Проверка прав
+        if request.user != recipe.author and not request.user.is_superuser:
             messages.error(request, "Вы не можете менять статус чужого рецепта.")
             return redirect(recipe.get_absolute_url())
-        recipe.is_published = not recipe.is_published
-        recipe.save()
-        if recipe.is_published:
-            messages.success(request, f"Рецепт «{recipe.title}» опубликован!")
+
+        # --- ЛОГИКА ДЛЯ АДМИНА ---
+        if request.user.is_superuser:
+            if recipe.status == Recipe.Status.PUBLISHED:
+                recipe.status = Recipe.Status.DRAFT
+                messages.info(request, f"Рецепт «{recipe.title}» снят с публикации (черновик).")
+            else:
+                recipe.status = Recipe.Status.PUBLISHED
+                messages.success(request, f"Рецепт «{recipe.title}» опубликован!")
+
+        # --- ЛОГИКА ДЛЯ ОБЫЧНОГО АВТОРА ---
         else:
-            messages.info(request, f"Рецепт «{recipe.title}» убран в черновики.")
+            if recipe.status == Recipe.Status.PUBLISHED:
+                # Автор снимает с публикации
+                recipe.status = Recipe.Status.DRAFT
+                messages.info(request, f"Рецепт «{recipe.title}» убран в черновики.")
+            elif recipe.status in [Recipe.Status.DRAFT, Recipe.Status.REJECTED]:
+                # Автор отправляет на модерацию
+                recipe.status = Recipe.Status.PENDING
+                messages.success(request, f"Рецепт «{recipe.title}» отправлен на модерацию.")
+            elif recipe.status == Recipe.Status.PENDING:
+                messages.warning(request, "Рецепт уже на модерации. Дождитесь проверки.")
+
+        recipe.save()
         return redirect(recipe.get_absolute_url())
 
-
 class RecipeCreateView(LoginRequiredMixin, CreateView):
+    """Создание рецепта."""
     model = Recipe
     form_class = RecipeForm
     template_name = "recipes/recipe_form.html"
 
     def form_valid(self, form):
         form.instance.author = self.request.user
-        response = super().form_valid(form)
-        if self.object.is_published:
-            messages.success(self.request, f"Рецепт «{self.object.title}» опубликован!")
+
+        # Смотрим, какую кнопку нажал пользователь
+        action = self.request.POST.get("action")
+
+        if action == "draft":
+            # Если нажал "В черновик"
+            form.instance.status = Recipe.Status.DRAFT
+            messages.info(self.request, f"Рецепт «{form.instance.title}» сохранен в черновики.")
         else:
-            messages.info(self.request, f"Рецепт «{self.object.title}» сохранён как черновик.")
-        return response
+            # Если нажал "На модерацию"
+            if self.request.user.is_superuser:
+                # Админ публикуется сразу
+                form.instance.status = Recipe.Status.PUBLISHED
+                messages.success(self.request, f"Рецепт «{form.instance.title}» опубликован!")
+            else:
+                # Обычный юзер идет на проверку
+                form.instance.status = Recipe.Status.PENDING
+                messages.success(self.request, f"Рецепт «{form.instance.title}» отправлен на модерацию.")
+
+        return super().form_valid(form)
 
     def get_success_url(self):
         return self.object.get_absolute_url()
@@ -154,9 +190,20 @@ class RecipeUpdateView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
         return self.request.user == self.get_object().author
 
     def form_valid(self, form):
-        response = super().form_valid(form)
-        messages.success(self.request, f"Рецепт «{self.object.title}» обновлён.")
-        return response
+        action = self.request.POST.get("action")
+
+        if action == "draft":
+            form.instance.status = Recipe.Status.DRAFT
+            messages.info(self.request, f"Рецепт «{form.instance.title}» сохранен в черновики.")
+        else:
+            if self.request.user.is_superuser:
+                form.instance.status = Recipe.Status.PUBLISHED
+                messages.success(self.request, f"Рецепт «{form.instance.title}» опубликован!")
+            else:
+                form.instance.status = Recipe.Status.PENDING
+                messages.success(self.request, f"Рецепт «{form.instance.title}» отправлен на модерацию.")
+
+        return super().form_valid(form)
 
     def get_success_url(self):
         return self.object.get_absolute_url()

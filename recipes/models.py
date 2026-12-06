@@ -28,6 +28,12 @@ class Category(models.Model):
 
 class Recipe(models.Model):
     """Рецепт: заголовок, автор, категория, ингредиенты, шаги, фото и т.д."""
+    class Status(models.TextChoices):
+        DRAFT = "draft", _("Черновик")
+        PENDING = "pending", _("На модерации")
+        PUBLISHED = "published", _("Опубликован")
+        REJECTED = "rejected", _("Отклонён")
+
     title = models.CharField(_("заголовок"), max_length=200)
     slug = models.SlugField(_("слаг"), max_length=200, unique=True, blank=True)
 
@@ -62,10 +68,22 @@ class Recipe(models.Model):
         validators=[MinValueValidator(1), MaxValueValidator(50)],
     )
 
-    is_published = models.BooleanField(_("опубликован"), default=False)
-    views_count = models.PositiveIntegerField(
-        _("просмотры"), default=0, editable=False
+    status = models.CharField(
+        _("статус"),
+        max_length=20,
+        choices=Status.choices,
+        default=Status.DRAFT,
+        help_text=_("Черновик виден только вам. На модерации ждет проверки админом.")
     )
+
+    # --- НОВОЕ ПОЛЕ: ПРИЧИНА ОТКЛОНЕНИЯ ---
+    rejection_reason = models.TextField(
+        _("причина отклонения"),
+        blank=True,
+        help_text=_("Заполняется администратором, если рецепт отклонен.")
+    )
+
+    views_count = models.PositiveIntegerField(_("просмотры"), default=0, editable=False)
 
     created_at = models.DateTimeField(_("создан"), auto_now_add=True)
     updated_at = models.DateTimeField(_("обновлён"), auto_now=True)
@@ -76,7 +94,7 @@ class Recipe(models.Model):
         ordering = ("-created_at",)
         indexes = [
             models.Index(fields=["-created_at"]),
-            models.Index(fields=["is_published", "-created_at"]),
+            models.Index(fields=["status", "-created_at"]),
         ]
 
     def __str__(self):

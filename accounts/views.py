@@ -165,15 +165,24 @@ class ProfileView(ListView):
                 count_ratings=Count("ratings")
             )
             .select_related("category")
-            .order_by("-created_at")
         )
+
+        # Для чужого профиля показываем только опубликованное
         if not is_own:
-            return qs.filter(is_published=True).order_by("-created_at")
+            return qs.filter(status=Recipe.Status.PUBLISHED).order_by("-created_at")
+
+        # Свой профиль: обрабатываем 5 вкладок
         tab = self.request.GET.get("tab", "all")
-        if tab == "published":
-            qs = qs.filter(is_published=True)
-        elif tab == "drafts":
-            qs = qs.filter(is_published=False)
+        if tab == "draft":
+            qs = qs.filter(status=Recipe.Status.DRAFT)
+        elif tab == "pending":
+            qs = qs.filter(status=Recipe.Status.PENDING)
+        elif tab == "published":
+            qs = qs.filter(status=Recipe.Status.PUBLISHED)
+        elif tab == "rejected":
+            qs = qs.filter(status=Recipe.Status.REJECTED)
+        # для "all" — без фильтра
+
         return qs.order_by("-created_at")
 
     def get_context_data(self, **kwargs):
@@ -187,22 +196,24 @@ class ProfileView(ListView):
 
         if is_own:
             context["total_count"] = all_recipes.count()
-            context["published_count"] = all_recipes.filter(is_published=True).count()
-            context["drafts_count"] = all_recipes.filter(is_published=False).count()
+            context["draft_count"] = all_recipes.filter(status=Recipe.Status.DRAFT).count()
+            context["pending_count"] = all_recipes.filter(status=Recipe.Status.PENDING).count()
+            context["published_count"] = all_recipes.filter(status=Recipe.Status.PUBLISHED).count()
+            context["rejected_count"] = all_recipes.filter(status=Recipe.Status.REJECTED).count()
             context["current_tab"] = self.request.GET.get("tab", "all")
 
             # --- СОЦСЕТИ (только для своего профиля) ---
-            # .first() вернет объект аккаунта или None. Из него мы достанем никнейм в шаблоне.
             context["github_account"] = self.request.user.socialaccount_set.filter(provider="github").first()
             context["google_account"] = self.request.user.socialaccount_set.filter(provider="google").first()
         else:
-            published_count = all_recipes.filter(is_published=True).count()
+            published_count = all_recipes.filter(status=Recipe.Status.PUBLISHED).count()
             context["total_count"] = published_count
+            context["draft_count"] = 0
+            context["pending_count"] = 0
             context["published_count"] = published_count
-            context["drafts_count"] = 0
+            context["rejected_count"] = 0
             context["current_tab"] = "published"
 
-            # Для чужого профиля соцсети не показываем
             context["github_account"] = None
             context["google_account"] = None
 

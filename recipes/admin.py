@@ -35,23 +35,40 @@ class CommentInline(admin.TabularInline):
 
 @admin.register(Recipe)
 class RecipeAdmin(admin.ModelAdmin):
+    # --- Кастомные действия для модерации ---
+    @admin.action(description="✅ Одобрить выбранные рецепты")
+    def make_published(self, request, queryset):
+        updated = queryset.update(status=Recipe.Status.PUBLISHED, rejection_reason="")
+        self.message_user(request, f"Успешно опубликовано: {updated}")
+
+    @admin.action(description="❌ Отклонить выбранные рецепты")
+    def make_rejected(self, request, queryset):
+        # При массовом отклонении причину не запрашиваем, пишем дефолтную
+        updated = queryset.update(status=Recipe.Status.REJECTED, rejection_reason="Не соответствует правилам портала.")
+        self.message_user(request, f"Отклонено: {updated}")
+
+    actions = ["make_published", "make_rejected"]
+
     list_display = (
-        "title", "author", "category", "is_published",
+        "title", "author", "category", "status",
         "views_count", "created_at", "thumbnail", 
     )
-    list_filter = ("is_published", "category", "created_at")
+    list_filter = ("status", "category", "created_at")
     search_fields = ("title", "description", "ingredients",
                      "author__email", "author__username")
     prepopulated_fields = {"slug": ("title",)}
-    readonly_fields = ("views_count", "created_at", "updated_at", "preview_image")
+    readonly_fields = ("views_count", "created_at", "updated_at", "preview_image", "author",)
     autocomplete_fields = ("author", "category")
-    list_editable = ("is_published",)
+    list_editable = ("status", )
     date_hierarchy = "created_at"
     inlines = [CommentInline]
 
     fieldsets = (
         (_("Основное"), {
-            "fields": ("title", "slug", "author", "category", "is_published"),
+            "fields": ("title", "slug", "author", "category", "status"),
+        }),
+        (_("Модерация"), {
+            "fields": ("rejection_reason",),  # <--- ВОТ ЭТА СТРОКА
         }),
         (_("Содержание"), {
             "fields": ("description", "ingredients", "steps"),

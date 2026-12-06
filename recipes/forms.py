@@ -11,7 +11,7 @@ class RecipeForm(forms.ModelForm):
         # author, slug и views_count сюда НЕ входят — они заполняются автоматически.
         fields = (
             "title", "category", "description", "ingredients",
-            "steps", "image", "cooking_time", "servings", "is_published"
+            "steps", "image", "cooking_time", "servings",
         )
         widgets = {
             "description": forms.Textarea(attrs={"rows": 3}),
@@ -24,10 +24,7 @@ class RecipeForm(forms.ModelForm):
         # Автоматически добавляем Bootstrap-классы ко всем полям,
         # чтобы не прописывать их вручную в шаблоне.
         for field_name, field in self.fields.items():
-            if field_name == "is_published":
-                # Для чекбокса нужен класс form-check-input
-                field.widget.attrs.update({"class": "form-check-input"})
-            elif field_name == "category":
+            if field_name == "category":
                 # Для выпадающего списка нужен класс form-select
                 field.widget.attrs.update({"class": "form-select"})
             else:
