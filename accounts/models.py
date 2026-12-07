@@ -86,6 +86,20 @@ class User(AbstractUser):
         help_text=_("Заполните, если хотите забанить пользователя. Оставьте пустым для разбана."),
     )
 
+    # --- ТАРИФ ПОЛЬЗОВАТЕЛЯ ---
+    class Tier(models.TextChoices):
+        FREE = "free", _("FREE")
+        PRO = "pro", _("PRO")
+        VIP = "vip", _("VIP")
+
+    tier = models.CharField(
+        _("тариф"),
+        max_length=10,
+        choices=Tier.choices,
+        default=Tier.FREE,
+        help_text=_("Влияет на лимиты публикаций и модерации.")
+    )
+
     # --- 2FA (Двухфакторная аутентификация по QR-кодам и гугл-аунтефикатору) ---
     otp_secret = models.CharField(
         _("секрет 2FA"),
@@ -98,6 +112,39 @@ class User(AbstractUser):
     REQUIRED_FIELDS = []  # username is auto-generated
 
     objects = UserManager()
+
+    # --- ЛИМИТЫ ПО ТАРИФАМ ---
+    @property
+    def max_published_per_day(self) -> int:
+        """Сколько рецептов можно опубликовать за календарные сутки."""
+        return {
+            self.Tier.FREE: 2,
+            self.Tier.PRO: 5,
+            self.Tier.VIP: 10,
+        }.get(self.tier, 2)
+
+    @property
+    def max_pending(self) -> int:
+        """Сколько рецептов может одновременно висеть на модерации."""
+        return {
+            self.Tier.FREE: 2,
+            self.Tier.PRO: 5,
+            self.Tier.VIP: 10,
+        }.get(self.tier, 2)
+
+    @property
+    def max_attempts_per_day(self) -> int:
+        """Сколько раз за сутки можно нажать «На модерацию» (включая доработки)."""
+        return {
+            self.Tier.FREE: 5,
+            self.Tier.PRO: 12,
+            self.Tier.VIP: 20,
+        }.get(self.tier, 5)
+
+    @property
+    def is_vip(self) -> bool:
+        """VIP-юзеры публикуются сразу, без премодерации."""
+        return self.tier == self.Tier.VIP
 
     def __str__(self):
         return self.username

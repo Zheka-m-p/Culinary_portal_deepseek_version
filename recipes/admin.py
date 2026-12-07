@@ -1,9 +1,12 @@
+from django.utils import timezone
+
 from django.contrib import admin
 from django.db.models import Count
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
-from .models import Category, Comment, Recipe
+from .models import Category, Comment, Recipe, ModerationAttempt, Rating
+
 
 
 @admin.register(Category)
@@ -38,13 +41,23 @@ class RecipeAdmin(admin.ModelAdmin):
     # --- Кастомные действия для модерации ---
     @admin.action(description="✅ Одобрить выбранные рецепты")
     def make_published(self, request, queryset):
-        updated = queryset.update(status=Recipe.Status.PUBLISHED, rejection_reason="")
-        self.message_user(request, f"Успешно опубликовано: {updated}")
+        """Проставляем published_at тем, у кого его ещё нет """
+        now = timezone.now()
+        for recipe in queryset:
+            if recipe.status != Recipe.Status.PUBLISHED:
+                recipe.status = Recipe.Status.PUBLISHED
+                if not recipe.published_at:
+                    recipe.published_at = now
+                recipe.save(update_fields=["status", "published_at"])
+        self.message_user(request, f"Успешно опубликовано: {queryset.count()}")
 
     @admin.action(description="❌ Отклонить выбранные рецепты")
     def make_rejected(self, request, queryset):
-        # При массовом отклонении причину не запрашиваем, пишем дефолтную
-        updated = queryset.update(status=Recipe.Status.REJECTED, rejection_reason="Не соответствует правилам портала.")
+        """ published_at не обнуляем (слот потрачен) """
+        updated = queryset.update(
+            status=Recipe.Status.REJECTED,
+            rejection_reason="Не соответствует правилам портала.",
+        )
         self.message_user(request, f"Отклонено: {updated}")
 
     actions = ["make_published", "make_rejected"]
@@ -80,7 +93,7 @@ class RecipeAdmin(admin.ModelAdmin):
             "fields": ("image", "preview_image"),
         }),
         (_("Служебное"), {
-            "fields": ("views_count", "created_at", "updated_at"),
+            "fields": ("views_count", "created_at", "updated_at", "published_at"),
         }),
     )
 
@@ -102,6 +115,14 @@ class RecipeAdmin(admin.ModelAdmin):
             )
         return "—"
 
+    def save_model(self, request, obj, form, change):
+        """Проставляем published_at при переходе в статус «опубликован»."""
+        if obj.status == Recipe.Status.PUBLISHED and not obj.published_at:
+            obj.published_at = timezone.now()
+
+        # Если снимаем с публикации — published_at не трогаем (слот остаётся потраченным)
+        super().save_model(request, obj, form, change)
+
 
 @admin.register(Comment)
 class CommentAdmin(admin.ModelAdmin):
@@ -114,3 +135,16 @@ class CommentAdmin(admin.ModelAdmin):
     @admin.display(description=_("текст"))
     def short_text(self, obj):
         return obj.text[:60] + ("..." if len(obj.text) > 60 else "")
+
+
+@admin.register(ModerationAttempt)
+class ModerationAttemptAdmin(admin.ModelAdmin):
+    list_display = ("recipe", "user", "created_at")
+    list_filter = ("created_at",)
+    search_fields = ("recipe__title", "user__username")
+    readonly_fields = ("recipe", "user", "created_at")
+    date_hierarchy = "created_at"
+
+    def has_add_permission(self, request):
+        # Записи создаются только автоматически из кода, руками не добавляем
+        return False

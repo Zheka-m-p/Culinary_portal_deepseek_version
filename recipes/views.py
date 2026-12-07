@@ -1,3 +1,6 @@
+from datetime import timedelta
+from django.utils import timezone
+
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db.models import Avg, Count, F, Q
@@ -9,11 +12,48 @@ from django.views import View
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from .forms import CommentForm, RecipeForm
-from .models import Category, Comment, Rating, Recipe
+from .models import Category, Comment, Rating, Recipe, ModerationAttempt
 
 
 def is_ajax(request):
     return request.headers.get("X-Requested-With") == "XMLHttpRequest"
+
+
+def _check_moderation_limits(user, exclude_recipe_pk=None):
+    """Проверяет лимиты на отправку рецепта на модерацию.
+    Возвращает (True, None) если можно, или (False, "текст ошибки") если нельзя.
+
+    Проверяет:
+    1. Лимит активных pending (2/5/10 по тарифу).
+    2. Лимит попыток отправки за календарные сутки (5/12/20 по тарифу).
+    """
+    today = timezone.localdate()
+
+    # 1. Активные pending
+    active_pending_qs = Recipe.objects.filter(
+        author=user, status=Recipe.Status.PENDING
+    )
+    if exclude_recipe_pk:
+        active_pending_qs = active_pending_qs.exclude(pk=exclude_recipe_pk)
+    active_count = active_pending_qs.count()
+    if active_count >= user.max_pending:
+        return False, (
+            f"У вас уже {active_count} рецепт(ов) на модерации. "
+            f"Максимум для вашего тарифа — {user.max_pending}. "
+            f"Дождитесь проверки модератором."
+        )
+
+    # 2. Попытки за сегодня
+    attempts_today = ModerationAttempt.objects.filter(
+        user=user, created_at__date=today
+    ).count()
+    if attempts_today >= user.max_attempts_per_day:
+        return False, (
+            f"Лимит отправок на модерацию на сегодня исчерпан "
+            f"({user.max_attempts_per_day} раз). Попробуйте завтра."
+        )
+
+    return True, None
 
 
 class AjaxLoginRequiredMixin(LoginRequiredMixin):
@@ -122,30 +162,46 @@ class RecipeTogglePublishView(LoginRequiredMixin, View):
             messages.error(request, "Вы не можете менять статус чужого рецепта.")
             return redirect(recipe.get_absolute_url())
 
-        # --- ЛОГИКА ДЛЯ АДМИНА ---
+        # --- АДМИН: может всё ---
         if request.user.is_superuser:
             if recipe.status == Recipe.Status.PUBLISHED:
                 recipe.status = Recipe.Status.DRAFT
-                messages.info(request, f"Рецепт «{recipe.title}» снят с публикации (черновик).")
+                # published_at не обнуляем (слот потрачен)
+                messages.info(request, f"Рецепт «{recipe.title}» снят с публикации.")
             else:
                 recipe.status = Recipe.Status.PUBLISHED
+                if not recipe.published_at:
+                    recipe.published_at = timezone.now()
                 messages.success(request, f"Рецепт «{recipe.title}» опубликован!")
+            recipe.save()
+            return redirect(recipe.get_absolute_url())
 
-        # --- ЛОГИКА ДЛЯ ОБЫЧНОГО АВТОРА ---
-        else:
-            if recipe.status == Recipe.Status.PUBLISHED:
-                # Автор снимает с публикации
-                recipe.status = Recipe.Status.DRAFT
-                messages.info(request, f"Рецепт «{recipe.title}» убран в черновики.")
-            elif recipe.status in [Recipe.Status.DRAFT, Recipe.Status.REJECTED]:
-                # Автор отправляет на модерацию
-                recipe.status = Recipe.Status.PENDING
-                messages.success(request, f"Рецепт «{recipe.title}» отправлен на модерацию.")
-            elif recipe.status == Recipe.Status.PENDING:
-                messages.warning(request, "Рецепт уже на модерации. Дождитесь проверки.")
+        # --- АВТОР (не админ) ---
 
+        # Снять с публикации
+        if recipe.status == Recipe.Status.PUBLISHED:
+            recipe.status = Recipe.Status.DRAFT
+            recipe.save()
+            messages.info(request, f"Рецепт «{recipe.title}» снят с публикации (черновик).")
+            return redirect(recipe.get_absolute_url())
+
+        # Уже на модерации — ничего не делаем
+        if recipe.status == Recipe.Status.PENDING:
+            messages.warning(request, "Рецепт уже на модерации. Дождитесь проверки.")
+            return redirect(recipe.get_absolute_url())
+
+        # draft или rejected → на модерацию с проверкой лимитов
+        can_send, error = _check_moderation_limits(request.user, exclude_recipe_pk=recipe.pk)
+        if not can_send:
+            messages.error(request, error)
+            return redirect(recipe.get_absolute_url())
+
+        recipe.status = Recipe.Status.PENDING
         recipe.save()
+        ModerationAttempt.objects.create(recipe=recipe, user=request.user)
+        messages.success(request, f"Рецепт «{recipe.title}» отправлен на модерацию.")
         return redirect(recipe.get_absolute_url())
+
 
 class RecipeCreateView(LoginRequiredMixin, CreateView):
     """Создание рецепта."""
@@ -155,32 +211,54 @@ class RecipeCreateView(LoginRequiredMixin, CreateView):
 
     def form_valid(self, form):
         form.instance.author = self.request.user
-
-        # Смотрим, какую кнопку нажал пользователь
         action = self.request.POST.get("action")
 
+        # 1. Черновик — без проверок и без отправки на модерацию
         if action == "draft":
-            # Если нажал "В черновик"
             form.instance.status = Recipe.Status.DRAFT
-            messages.info(self.request, f"Рецепт «{form.instance.title}» сохранен в черновики.")
-        else:
-            # Если нажал "На модерацию"
-            if self.request.user.is_superuser:
-                # Админ публикуется сразу
-                form.instance.status = Recipe.Status.PUBLISHED
-                messages.success(self.request, f"Рецепт «{form.instance.title}» опубликован!")
-            else:
-                # Обычный юзер идет на проверку
-                form.instance.status = Recipe.Status.PENDING
-                messages.success(self.request, f"Рецепт «{form.instance.title}» отправлен на модерацию.")
+            messages.info(self.request, f"Рецепт «{form.instance.title}» сохранён в черновики.")
+            return super().form_valid(form)
 
-        return super().form_valid(form)
+        # 2. VIP — сразу публикуется, но лимит публикаций проверить
+        if self.request.user.is_vip:
+            today = timezone.localdate()
+            published_today = Recipe.objects.filter(
+                author=self.request.user,
+                published_at__date=today,
+            ).count()
+            if published_today >= self.request.user.max_published_per_day:
+                messages.error(
+                    self.request,
+                    f"Лимит публикаций на сегодня исчерпан "
+                    f"({self.request.user.max_published_per_day}). Попробуйте завтра."
+                )
+                return self.form_invalid(form)
+
+            form.instance.status = Recipe.Status.PUBLISHED
+            form.instance.published_at = timezone.now()
+            messages.success(self.request, f"Рецепт «{form.instance.title}» опубликован!")
+            return super().form_valid(form)
+
+        # 3. Обычный юзер — проверяем лимиты и отправляем на модерацию
+        can_send, error = _check_moderation_limits(self.request.user)
+        if not can_send:
+            messages.error(self.request, error)
+            return self.form_invalid(form)
+
+        form.instance.status = Recipe.Status.PENDING
+        response = super().form_valid(form)
+
+        # Логируем попытку
+        ModerationAttempt.objects.create(recipe=self.object, user=self.request.user)
+        messages.success(self.request, f"Рецепт «{self.object.title}» отправлен на модерацию.")
+        return response
 
     def get_success_url(self):
         return self.object.get_absolute_url()
 
 
 class RecipeUpdateView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
+    """Редактирование рецепта."""
     model = Recipe
     form_class = RecipeForm
     template_name = "recipes/recipe_form.html"
@@ -191,19 +269,61 @@ class RecipeUpdateView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
 
     def form_valid(self, form):
         action = self.request.POST.get("action")
+        old_status = self.get_object().status  # статус ДО сохранения
 
+        # 1. Черновик
         if action == "draft":
             form.instance.status = Recipe.Status.DRAFT
-            messages.info(self.request, f"Рецепт «{form.instance.title}» сохранен в черновики.")
-        else:
-            if self.request.user.is_superuser:
-                form.instance.status = Recipe.Status.PUBLISHED
-                messages.success(self.request, f"Рецепт «{form.instance.title}» опубликован!")
-            else:
-                form.instance.status = Recipe.Status.PENDING
-                messages.success(self.request, f"Рецепт «{form.instance.title}» отправлен на модерацию.")
+            messages.info(self.request, f"Рецепт «{form.instance.title}» сохранён в черновики.")
+            return super().form_valid(form)
 
-        return super().form_valid(form)
+        # 2. VIP публикует сразу (с проверкой лимита публикаций)
+        if self.request.user.is_vip:
+            today = timezone.localdate()
+            published_today = Recipe.objects.filter(
+                author=self.request.user,
+                published_at__date=today,
+            ).exclude(pk=form.instance.pk).count()
+            if published_today >= self.request.user.max_published_per_day:
+                messages.error(
+                    self.request,
+                    f"Лимит публикаций на сегодня исчерпан ({self.request.user.max_published_per_day})."
+                )
+                return self.form_invalid(form)
+
+            form.instance.status = Recipe.Status.PUBLISHED
+            if not form.instance.published_at:
+                form.instance.published_at = timezone.now()
+            messages.success(self.request, f"Рецепт «{form.instance.title}» опубликован!")
+            return super().form_valid(form)
+
+        # 3. Обычный юзер: разные сценарии в зависимости от старого статуса
+
+        # 3.1. Редактирует уже отправленный на модерацию → не создаём новую попытку
+        if old_status == Recipe.Status.PENDING:
+            form.instance.status = Recipe.Status.PENDING
+            messages.info(self.request, f"Рецепт «{form.instance.title}» обновлён (уже на модерации).")
+            return super().form_valid(form)
+
+        # 3.2. Редактирует опубликованный → оставляем published
+        if old_status == Recipe.Status.PUBLISHED:
+            form.instance.status = Recipe.Status.PUBLISHED
+            messages.success(self.request, f"Рецепт «{form.instance.title}» обновлён.")
+            return super().form_valid(form)
+
+        # 3.3. Был draft или rejected → проверяем лимиты и отправляем на модерацию
+        can_send, error = _check_moderation_limits(
+            self.request.user, exclude_recipe_pk=form.instance.pk
+        )
+        if not can_send:
+            messages.error(self.request, error)
+            return self.form_invalid(form)
+
+        form.instance.status = Recipe.Status.PENDING
+        response = super().form_valid(form)
+        ModerationAttempt.objects.create(recipe=self.object, user=self.request.user)
+        messages.success(self.request, f"Рецепт «{self.object.title}» отправлен на модерацию.")
+        return response
 
     def get_success_url(self):
         return self.object.get_absolute_url()
@@ -310,3 +430,5 @@ class RatingCreateOrUpdateView(AjaxLoginRequiredMixin, View):
             "count": recipe.rating_count,
             "user_value": value,
         })
+
+

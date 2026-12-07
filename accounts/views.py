@@ -1,3 +1,6 @@
+from django.utils import timezone
+from recipes.models import ModerationAttempt
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
@@ -201,6 +204,17 @@ class ProfileView(ListView):
             context["published_count"] = all_recipes.filter(status=Recipe.Status.PUBLISHED).count()
             context["rejected_count"] = all_recipes.filter(status=Recipe.Status.REJECTED).count()
             context["current_tab"] = self.request.GET.get("tab", "all")
+
+            today = timezone.localdate()
+            context["published_today"] = Recipe.objects.filter(
+                author=self.request.user,
+                published_at__date=today,
+            ).count()
+            context["attempts_today"] = ModerationAttempt.objects.filter(
+                user=self.request.user,
+                created_at__date=today,
+            ).count()
+            context["active_pending"] = all_recipes.filter(status=Recipe.Status.PENDING).count()
 
             # --- СОЦСЕТИ (только для своего профиля) ---
             context["github_account"] = self.request.user.socialaccount_set.filter(provider="github").first()

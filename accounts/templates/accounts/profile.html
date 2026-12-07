@@ -55,7 +55,6 @@
                         </div>
                     {% endif %}
                                         <!-- Блок соцсетей (виден только владельцу) -->
-                    <!-- Блок соцсетей (виден только владельцу) -->
                     {% if is_own_profile %}
                         <div class="mt-2 p-2 border rounded bg-white">
                             <div class="d-flex justify-content-between align-items-center mb-2">
@@ -113,6 +112,61 @@
             </div>
         </div>
     </div>
+
+        <!-- Блок лимитов (виден только владельцу) -->
+    {% if is_own_profile %}
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-light">
+                <h6 class="mb-0">
+                    <i class="bi bi-speedometer2"></i> Ваши лимиты на сегодня
+                    <span class="badge bg-info text-dark ms-2">
+                        Тариф: {{ profile_user.get_tier_display }}
+                    </span>
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="row g-3">
+
+                    <!-- Публикации -->
+                    <div class="col-md-4">
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span><i class="bi bi-globe"></i> Публикаций сегодня</span>
+                            <strong>{{ published_today }} / {{ profile_user.max_published_per_day }}</strong>
+                        </div>
+                        <div class="progress" style="height: 8px;">
+                            <div class="progress-bar bg-success" role="progressbar"
+                                 style="width: {% widthratio published_today profile_user.max_published_per_day 100 %}%;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Попытки отправки -->
+                    <div class="col-md-4">
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span><i class="bi bi-send"></i> Отправок на модерацию</span>
+                            <strong>{{ attempts_today }} / {{ profile_user.max_attempts_per_day }}</strong>
+                        </div>
+                        <div class="progress" style="height: 8px;">
+                            <div class="progress-bar bg-warning" role="progressbar"
+                                 style="width: {% widthratio attempts_today profile_user.max_attempts_per_day 100 %}%;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Активные pending -->
+                    <div class="col-md-4">
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span><i class="bi bi-hourglass-split"></i> На модерации (активных)</span>
+                            <strong>{{ active_pending }} / {{ profile_user.max_pending }}</strong>
+                        </div>
+                        <div class="progress" style="height: 8px;">
+                            <div class="progress-bar bg-info" role="progressbar"
+                                 style="width: {% widthratio active_pending profile_user.max_pending 100 %}%;"></div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    {% endif %}
 
     {% if is_own_profile %}
         <ul class="nav nav-tabs mb-4 flex-nowrap overflow-auto">

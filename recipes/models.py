@@ -54,9 +54,7 @@ class Recipe(models.Model):
     ingredients = models.TextField(_("ингредиенты"))
     steps = models.TextField(_("шаги приготовления"))
 
-    image = models.ImageField(
-        _("изображение"), upload_to="recipes/%Y/%m/", blank=True
-    )
+    image = models.ImageField(_("изображение"), upload_to="recipes/%Y/%m/", blank=True)
 
     cooking_time = models.PositiveIntegerField(
         _("время приготовления (мин)"),
@@ -87,6 +85,12 @@ class Recipe(models.Model):
 
     created_at = models.DateTimeField(_("создан"), auto_now_add=True)
     updated_at = models.DateTimeField(_("обновлён"), auto_now=True)
+    published_at = models.DateTimeField( # --- КОГДА РЕЦЕПТ ПОПАЛ НА ГЛАВНУЮ (для подсчёта лимитов) ---
+        _("опубликован"),
+        null=True,
+        blank=True,
+        help_text=_("Дата фактической публикации. Обнуляется при снятии с публикации."),
+    )
 
     class Meta:
         verbose_name = _("рецепт")
@@ -193,3 +197,37 @@ class Rating(models.Model):
 
     def __str__(self):
         return f"{self.user} → {self.recipe}: {self.value}/5"
+
+
+class ModerationAttempt(models.Model):
+    """Лог отправок рецепта на модерацию.
+
+    Одна запись = одно нажатие кнопки «На модерацию».
+    Нужен, чтобы считать попытки за сутки (5/12/20 по тарифам).
+    Отдельная модель, а не поле в Recipe, потому что у одного рецепта
+    может быть несколько попыток (отклонили → доработал → отправил снова).
+    """
+    recipe = models.ForeignKey(
+        Recipe,
+        on_delete=models.CASCADE,
+        related_name="moderation_attempts",
+        verbose_name=_("рецепт"),
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="moderation_attempts",
+        verbose_name=_("пользователь"),
+    )
+    created_at = models.DateTimeField(_("создана"), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("попытка модерации")
+        verbose_name_plural = _("попытки модерации")
+        ordering = ("-created_at",)
+        indexes = [
+            models.Index(fields=["user", "created_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.user} → {self.recipe} ({self.created_at:%d.%m.%Y %H:%M})"
