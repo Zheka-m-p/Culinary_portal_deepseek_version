@@ -1,8 +1,10 @@
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm, PasswordResetForm
 from django.db.models import Q
+from django.template.loader import render_to_string
 
 from .models import User
+from .tasks import send_email_task
 
 
 class RegistrationForm(UserCreationForm):
@@ -132,4 +134,21 @@ class ProfileUpdateForm(forms.ModelForm):
             raise forms.ValidationError("Это имя пользователя уже занято.")
         return username
 
-
+class AsyncPasswordResetForm(PasswordResetForm):
+    def send_mail(
+        self,
+        subject_template_name,
+        email_template_name,
+        context,
+        from_email,
+        to_email,
+        html_email_template_name=None,
+    ):
+        subject = render_to_string(subject_template_name, context).strip()
+        text_body = render_to_string(email_template_name, context)
+        html_body = (
+            render_to_string(html_email_template_name, context)
+            if html_email_template_name
+            else None
+        )
+        send_email_task.delay(subject, to_email, text_body, html_body)

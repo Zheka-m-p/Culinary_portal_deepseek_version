@@ -1,37 +1,47 @@
-from django.utils import timezone
-from recipes.models import ModerationAttempt
+# Стандартная библиотека Python
+import base64
+from io import BytesIO
 
+# Сторонние библиотеки (Django и пакеты)
+import pyotp
+import qrcode
+from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
+from django.contrib.auth.forms import PasswordResetForm
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.contrib.auth.views import LoginView as DjangoLoginView
-from django.contrib.auth.views import LogoutView as DjangoLogoutView
-from django.contrib.auth.views import PasswordChangeView as DjangoPasswordChangeView
-from django.contrib.auth.views import PasswordChangeDoneView as DjangoPasswordChangeDoneView
-from django.contrib.auth.views import PasswordResetView as DjangoPasswordResetView
-from django.contrib.auth.views import PasswordResetDoneView as DjangoPasswordResetDoneView
-from django.contrib.auth.views import PasswordResetConfirmView as DjangoPasswordResetConfirmView
-from django.contrib.auth.views import PasswordResetCompleteView as DjangoPasswordResetCompleteView
+from django.contrib.auth.tokens import default_token_generator
+from django.contrib.auth.views import (
+    LoginView as DjangoLoginView,
+    LogoutView as DjangoLogoutView,
+    PasswordChangeDoneView as DjangoPasswordChangeDoneView,
+    PasswordChangeView as DjangoPasswordChangeView,
+    PasswordResetCompleteView as DjangoPasswordResetCompleteView,
+    PasswordResetConfirmView as DjangoPasswordResetConfirmView,
+    PasswordResetDoneView as DjangoPasswordResetDoneView,
+    PasswordResetView as DjangoPasswordResetView,
+)
 from django.db.models import Avg, Count
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse_lazy
-from django.utils.http import url_has_allowed_host_and_scheme
+from django.template.loader import render_to_string
+from django.urls import reverse, reverse_lazy
+from django.utils import timezone
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from django.views import View
 from django.views.generic import CreateView, ListView, UpdateView
 
-from recipes.models import Recipe
-from .forms import LoginForm, ProfileUpdateForm, RegistrationForm
+# Локальные приложения проекта
+from recipes.models import ModerationAttempt, Recipe
+from .forms import LoginForm, ProfileUpdateForm, RegistrationForm, AsyncPasswordResetForm
 from .models import User
-from .tokens import verify_token
-# from .utils import send_activation_email
-from .tasks import send_activation_email_task
+from .tasks import send_email_task, send_activation_email_task
+from .tokens import generate_token, verify_token
 
-# ля двухфакторки аунтификации
-import base64
-from io import BytesIO
-import pyotp
-import qrcode
+# Закомментированные / для двухфакторной аутентификации
+# from .utils import send_activation_email
+
 
 from allauth.account.models import EmailAddress
 
@@ -288,6 +298,7 @@ class PasswordResetView(DjangoPasswordResetView):
     subject_template_name = "emails/password_reset_subject.txt"
     success_url = reverse_lazy("accounts:password_reset_done")
     from_email = settings.DEFAULT_FROM_EMAIL
+    form_class = AsyncPasswordResetForm
 
 
 class PasswordResetDoneView(DjangoPasswordResetDoneView):
