@@ -1,5 +1,6 @@
 from datetime import timedelta
 from django.utils import timezone
+from django.shortcuts import render
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
@@ -13,6 +14,9 @@ from django.views.generic import CreateView, DeleteView, DetailView, ListView, U
 
 from .forms import CommentForm, RecipeForm
 from .models import Category, Comment, Rating, Recipe, ModerationAttempt
+
+from django_ratelimit.decorators import ratelimit
+from django.utils.decorators import method_decorator
 
 
 def is_ajax(request):
@@ -203,6 +207,7 @@ class RecipeTogglePublishView(LoginRequiredMixin, View):
         return redirect(recipe.get_absolute_url())
 
 
+@method_decorator(ratelimit(key='user', rate='1/2m', method='POST', block=False), name='dispatch')
 class RecipeCreateView(LoginRequiredMixin, CreateView):
     """Создание рецепта."""
     model = Recipe
@@ -252,6 +257,16 @@ class RecipeCreateView(LoginRequiredMixin, CreateView):
         ModerationAttempt.objects.create(recipe=self.object, user=self.request.user)
         messages.success(self.request, f"Рецепт «{self.object.title}» отправлен на модерацию.")
         return response
+
+    def dispatch(self, request, *args, **kwargs):
+        if getattr(request, 'limited', False):
+            messages.warning(
+                request,
+                "Слишком часто! Создавать рецепты можно не чаще 1 раза в 2 минуты."
+            )
+            return redirect("recipes:recipe_list")
+
+        return super().dispatch(request, *args, **kwargs)
 
     def get_success_url(self):
         return self.object.get_absolute_url()
@@ -354,8 +369,20 @@ def _render_comment_card(request, comment):
 
 
 class CommentCreateView(AjaxLoginRequiredMixin, View):
+    @method_decorator(ratelimit(key="user", rate="1/7s", method="POST", block=False))
     def post(self, request, slug):
         recipe = get_object_or_404(Recipe, slug=slug)
+
+        if getattr(request, "limited", False):
+            msg = "Слишком часто! Подождите 7 секунд перед следующим комментарием."
+            if is_ajax(request):
+                return JsonResponse(
+                    {"ok": False, "error": msg, "errors": {"__all__": [msg]}},
+                    status=429,
+                )
+            messages.warning(request, msg)
+            return redirect(recipe.get_absolute_url() + "#comments")
+
         form = CommentForm(request.POST)
         if form.is_valid():
             comment = form.save(commit=False)
@@ -432,3 +459,12 @@ class RatingCreateOrUpdateView(AjaxLoginRequiredMixin, View):
         })
 
 
+def ratelimited_view(request, exception):
+    """Кастомный ответ при превышении лимита."""
+    if is_ajax(request):
+        return JsonResponse(
+            {"ok": False, "errors": {"text": ["Слишком часто. Попробуйте позже."]}},
+            status=429
+        )
+    # Для обычных POST-запросов (без JS) показываем простую страницу
+    return render(request, "429.html", status=429)

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}Слишком много запросов — Кулинарный портал{% endblock %}
+
+{% block content %}
+    <div class="row justify-content-center mt-5">
+        <div class="col-md-6 col-lg-5">
+            <div class="card shadow-sm border-warning text-center">
+                <div class="card-body p-5">
+                    <i class="bi bi-hourglass-split text-warning" style="font-size: 5rem;"></i>
+
+                    <h1 class="h3 mt-4">Слишком много запросов</h1>
+
+                    <p class="text-muted mt-3 mb-4">
+                        Вы действуете слишком быстро! Пожалуйста, подождите немного,
+                        прежде чем пытаться снова. Это защита от спама.
+                    </p>
+
+                    <div class="d-flex justify-content-center gap-2">
+                        <button onclick="history.back()" class="btn btn-outline-secondary">
+                            <i class="bi bi-arrow-left"></i> Назад
+                        </button>
+                        <a href="{% url 'recipes:recipe_list' %}" class="btn btn-primary">
+                            <i class="bi bi-house"></i> На главную
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

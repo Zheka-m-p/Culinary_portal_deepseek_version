@@ -111,6 +111,10 @@ CACHES = {
     }
 }
 
+RATELIMIT_USE_CACHE = "default"
+
+# RATELIMIT_VIEW = 'recipes.views.ratelimited_view' # кастомный обраточик спама (постами/комментариями)
+
 AUTH_USER_MODEL = 'accounts.User'
 
 AUTHENTICATION_BACKENDS = [

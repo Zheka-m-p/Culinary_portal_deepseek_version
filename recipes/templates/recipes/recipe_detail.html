@@ -345,6 +345,22 @@ if (addForm) {
                 window.location.href = "{% url 'accounts:login' %}?next={{ request.path }}%23comments";
                 return;
             }
+            if (response.status === 429) {
+                const data = await response.json();
+                let msg = "Слишком часто. Подождите 7 секунд.";
+                if (data.error) msg = data.error;
+                else if (data.errors) {
+                    for (const [field, errors] of Object.entries(data.errors)) {
+                        msg = errors[0];
+                        break;
+                    }
+                }
+                document.getElementById('comment-errors').innerHTML =
+                    `<div class="alert alert-warning py-2">${msg}</div>`;
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+                return;
+            }
             const data = await response.json();
             if (data.ok) {
                 const commentsList = document.getElementById('comments-list');
