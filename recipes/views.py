@@ -460,7 +460,8 @@ class RatingCreateOrUpdateView(AjaxLoginRequiredMixin, View):
 
 
 def ratelimited_view(request, exception):
-    """Кастомный ответ при превышении лимита."""
+    """Кастомный ответ при превышении лимита.
+        p.s. пока не используется никак..."""
     if is_ajax(request):
         return JsonResponse(
             {"ok": False, "errors": {"text": ["Слишком часто. Попробуйте позже."]}},

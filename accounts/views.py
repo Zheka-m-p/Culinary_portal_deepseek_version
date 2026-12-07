@@ -24,7 +24,8 @@ from recipes.models import Recipe
 from .forms import LoginForm, ProfileUpdateForm, RegistrationForm
 from .models import User
 from .tokens import verify_token
-from .utils import send_activation_email
+# from .utils import send_activation_email
+from .tasks import send_activation_email_task
 
 # ля двухфакторки аунтификации
 import base64
@@ -51,7 +52,11 @@ class RegisterView(CreateView):
         self.object = form.save(commit=False)
         self.object.is_active = False
         self.object.save()
-        send_activation_email(self.request, self.object)
+        send_activation_email_task.delay(
+            self.object.pk,
+            self.request.get_host(),
+            "https" if self.request.is_secure() else "http"
+        )
         messages.success(
             self.request,
             f"Аккаунт создан! Мы отправили письмо на {self.object.email}. "
@@ -91,7 +96,7 @@ class ResendActivationView(View):
         email = request.POST.get("email", "").strip()
         user = User.objects.filter(email__iexact=email).first()
         if user and not user.is_active:
-            send_activation_email(request, user)
+            send_activation_email_task.delay(user.pk, request.get_host(), "https" if request.is_secure() else "http")
         messages.success(
             request,
             "Если аккаунт с таким email существует и не активирован — "
@@ -106,10 +111,6 @@ class LoginView(DjangoLoginView):
     template_name = "accounts/login.html"
     redirect_authenticated_user = True
 
-    # def form_valid(self, form):
-    #     response = super().form_valid(form)
-    #     messages.success(self.request, f"С возвращением, {self.request.user.username}!")
-    #     return response
 
     def form_valid(self, form):
         """Вызывается, когда юзер ввел ПРАВИЛЬНЫЙ логин и пароль."""

@@ -113,7 +113,7 @@ CACHES = {
 
 RATELIMIT_USE_CACHE = "default"
 
-# RATELIMIT_VIEW = 'recipes.views.ratelimited_view' # кастомный обраточик спама (постами/комментариями)
+# RATELIMIT_VIEW = 'recipes.views.ratelimited_view' # кастомный обраточик спама (постами/комментариями) лишнее пока что
 
 AUTH_USER_MODEL = 'accounts.User'
 
@@ -221,3 +221,10 @@ SOCIALACCOUNT_PROVIDERS = {
     },
 }
 
+# --- Celery (фоновые задачи) ---
+CELERY_BROKER_URL = "redis://127.0.0.1:6379/0"  # Используем Redis как брокер очереди
+CELERY_RESULT_BACKEND = "redis://127.0.0.1:6379/0" # Где хранить результаты задач
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_TIMEZONE = TIME_ZONE  # Берем часовой пояс из наших настроек (Москва)
