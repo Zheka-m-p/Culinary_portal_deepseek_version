@@ -3,6 +3,10 @@ from django.contrib.auth.validators import ASCIIUsernameValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from django.utils import timezone
+from django.utils.functional import cached_property
+from subscriptions.models import SubscriptionTier
+
 
 class UserManager(BaseUserManager):
     """Manager with email as identifier and auto-generated username."""
@@ -86,20 +90,6 @@ class User(AbstractUser):
         help_text=_("Заполните, если хотите забанить пользователя. Оставьте пустым для разбана."),
     )
 
-    # --- ТАРИФ ПОЛЬЗОВАТЕЛЯ ---
-    class Tier(models.TextChoices):
-        FREE = "free", _("FREE")
-        PRO = "pro", _("PRO")
-        VIP = "vip", _("VIP")
-
-    tier = models.CharField(
-        _("тариф"),
-        max_length=10,
-        choices=Tier.choices,
-        default=Tier.FREE,
-        help_text=_("Влияет на лимиты публикаций и модерации.")
-    )
-
     # --- 2FA (Двухфакторная аутентификация по QR-кодам и гугл-аунтефикатору) ---
     otp_secret = models.CharField(
         _("секрет 2FA"),
@@ -112,6 +102,24 @@ class User(AbstractUser):
     REQUIRED_FIELDS = []  # username is auto-generated
 
     objects = UserManager()
+
+    # --- ТАРИФ ПОЛЬЗОВАТЕЛЯ ---
+    Tier = SubscriptionTier  # оставляем алиас, чтобы старый код User.Tier.FREE / PRO / VIP не сломался
+
+    @cached_property
+    def tier(self) -> str:
+        """Актуальный тариф на основе действующей подписки."""
+        active_tiers = set(
+            self.subscriptions.filter(
+                status="active",
+                expires_at__gt=timezone.now(),
+            ).values_list("tier", flat=True)
+        )
+        if self.Tier.VIP in active_tiers:
+            return self.Tier.VIP
+        if self.Tier.PRO in active_tiers:
+            return self.Tier.PRO
+        return self.Tier.FREE
 
     # --- ЛИМИТЫ ПО ТАРИФАМ ---
     @property

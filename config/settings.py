@@ -42,6 +42,7 @@ INSTALLED_APPS = [
 
     'accounts.apps.AccountsConfig',
     'recipes.apps.RecipesConfig',
+    'subscriptions.apps.SubscriptionsConfig',
 
     # --- django-allauth ---
     'django.contrib.sites',  # Обязательно для allauth (мультисайтовость)

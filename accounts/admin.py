@@ -43,7 +43,7 @@ class UserAdmin(DjangoUserAdmin):
     # Добавили is_active и ban_reason в список, чтобы видеть статус сразу
     list_display = ("avatar_thumbnail", "email", "username", "is_staff", "is_active", "tier", "ban_reason")
     list_display_links = ("avatar_thumbnail", "username") # кликабельные переходы
-    list_editable = ("is_active", "ban_reason", "tier",) # менять значения не переходя "во внутрь"
+    list_editable = ("is_active", "ban_reason",) # менять значения не переходя "во внутрь"
     list_filter = ("is_active", "is_staff", "is_superuser")
     search_fields = ("email", "username", "first_name", "last_name")
     ordering = ("email",)
@@ -76,6 +76,11 @@ class UserAdmin(DjangoUserAdmin):
             field.widget.attrs["rows"] = 1
             field.widget.attrs["style"] = "width: 200px; resize: vertical;"
         return field
+
+    @admin.display(description=_("тариф"))
+    def current_tier(self, obj):
+        '''Для красивого отображения столбца тарифа'''
+        return obj.tier.upper()
 
     # --- КАСТОМНЫЕ ДЕЙСТВИЯ В АДМИНКЕ ---
 
