@@ -54,7 +54,7 @@
                             {% endif %}
                         </div>
                     {% endif %}
-                                        <!-- Блок соцсетей (виден только владельцу) -->
+                                <!-- Блок соцсетей (виден только владельцу) -->
                     {% if is_own_profile %}
                         <div class="mt-2 p-2 border rounded bg-white">
                             <div class="d-flex justify-content-between align-items-center mb-2">
@@ -87,6 +87,52 @@
                             </div>
                         </div>
                     {% endif %}
+                                <!-- Блок подписки (виден только владельцу) -->
+                    {% if is_own_profile %}
+                        <div class="mt-2 p-2 border rounded bg-white">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div>
+                                    <span class="small fw-bold"><i class="bi bi-star text-warning"></i> Подписка:</span>
+                                    {% if profile_user.tier == "vip" %}
+                                        <span class="badge bg-warning text-dark ms-1">VIP</span>
+                                    {% elif profile_user.tier == "pro" %}
+                                        <span class="badge bg-primary ms-1">PRO</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary ms-1">FREE</span>
+                                    {% endif %}
+
+                                    {% if profile_user.active_subscription %}
+                                        <span class="text-muted small ms-1">
+                                            до {{ profile_user.active_subscription.expires_at|date:"d.m.Y" }}
+                                            {% if profile_user.active_subscription.auto_renew %}
+                                                · автопродление вкл.
+                                            {% else %}
+                                                · автопродление откл.
+                                            {% endif %}
+                                        </span>
+                                    {% endif %}
+                                </div>
+
+                                <div class="d-flex align-items-center gap-2">
+                                    {% if profile_user.active_subscription and profile_user.active_subscription.auto_renew %}
+                                        <form method="post" action="{% url 'subscriptions:cancel_auto_renew' %}" class="m-0">
+                                            {% csrf_token %}
+                                            <button type="submit"
+                                                    class="btn btn-link btn-sm text-muted text-decoration-none p-0 me-1"
+                                                    onclick="return confirm('Отключить автопродление подписки? Доступ сохранится до конца оплаченного периода.');">
+                                                Отменить продление
+                                            </button>
+                                        </form>
+                                    {% endif %}
+
+                                    <a href="{% url 'subscriptions:plan_list' %}" class="btn btn-sm btn-outline-primary">
+                                        {% if profile_user.tier == "free" %}Улучшить{% else %}Тарифы{% endif %}
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    {% endif %}
+
 
                 </div>
                 <div class="col-md-auto mt-3 mt-md-0">
@@ -103,7 +149,7 @@
                         </div>
                         {% if is_own_profile %}
                             <div>
-                                <div class="fs-4 fw-bold text-warning">{{ drafts_count }}</div>
+                                <div class="fs-4 fw-bold text-warning">{{ draft_count }}</div>
                                 <div class="small text-muted">Черновиков</div>
                             </div>
                         {% endif %}
@@ -113,31 +159,13 @@
         </div>
     </div>
 
-        <!-- Блок лимитов (виден только владельцу) -->
 <!-- Блок лимитов (виден только владельцу) -->
 {% if is_own_profile %}
     <div class="card shadow-sm mb-4">
-        <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="card-header bg-light d-flex justify-content-center align-items-center flex-wrap gap-2">
             <h6 class="mb-0">
-                <i class="bi bi-speedometer2"></i> Ваши лимиты на сегодня
-                {% if profile_user.tier == "vip" %}
-                    <span class="badge bg-warning text-dark ms-2"><i class="bi bi-gem"></i> VIP</span>
-                {% elif profile_user.tier == "pro" %}
-                    <span class="badge bg-primary ms-2"><i class="bi bi-lightning-charge"></i> PRO</span>
-                {% else %}
-                    <span class="badge bg-secondary ms-2">FREE</span>
-                {% endif %}
-
-                {% if profile_user.active_subscription %}
-                    <small class="text-muted fw-normal ms-1">
-                        (до {{ profile_user.active_subscription.expires_at|date:"d.m.Y" }})
-                    </small>
-                {% endif %}
+                <i class="bi bi-speedometer2"></i> Ваши лимиты на сегодня:
             </h6>
-
-            <a href="{% url 'subscriptions:plan_list' %}" class="btn btn-sm btn-outline-primary">
-                {% if profile_user.tier == "free" %}Улучшить тариф{% else %}Тарифы{% endif %}
-            </a>
         </div>
 
             <div class="card-body">

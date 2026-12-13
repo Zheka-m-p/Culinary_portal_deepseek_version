@@ -72,6 +72,15 @@ class Subscription(models.Model):
     starts_at = models.DateTimeField(_("дата начала"), default=timezone.now)
     expires_at = models.DateTimeField(_("действует до"), db_index=True)
 
+    auto_renew = models.BooleanField(_("автопродление"), default=True)
+    yookassa_payment_method_id = models.CharField(
+        _("ID способа оплаты ЮKassa"),
+        max_length=64,
+        blank=True,
+        help_text=_("Токен привязанной карты для рекуррентных списаний."),
+    )
+
+
     class Meta:
         verbose_name = _("подписка")
         verbose_name_plural = _("подписки")

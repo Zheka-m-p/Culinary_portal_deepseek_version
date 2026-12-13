@@ -35,6 +35,7 @@ def create_yookassa_payment(user, plan: Plan, request) -> str:
                 "return_url": return_url,
             },
             "capture": True,  # Сразу списываем деньги (одностадийный платёж)
+            "save_payment_method": True, # Разрешаем сохранить карту для автопродления
             "description": f"Подписка «{plan.name}» для {user.email}",
             "metadata": {
                 "user_id": str(user.id),
@@ -86,6 +87,10 @@ def process_yookassa_webhook(yookassa_payment_id: str) -> bool:
         payment.paid_at = now
         payment.save(update_fields=["status", "paid_at"])
 
+        payment_method_id = ""  # Достаём токен сохранённой карты (если пользователь разрешил запоминание)
+        if getattr(yoo_payment, "payment_method", None) and yoo_payment.payment_method.saved:
+            payment_method_id = yoo_payment.payment_method.id
+
         # Проверяем, есть ли уже активная подписка того же уровня, чтобы продлить её
         active_sub = (
             Subscription.objects.filter(
@@ -100,7 +105,12 @@ def process_yookassa_webhook(yookassa_payment_id: str) -> bool:
 
         if active_sub:
             active_sub.expires_at += timedelta(days=payment.plan.duration_days)
-            active_sub.save(update_fields=["expires_at"])
+            update_fields = ["expires_at"]
+            if payment_method_id:
+                active_sub.yookassa_payment_method_id = payment_method_id
+                active_sub.auto_renew = True
+                update_fields.extend(["yookassa_payment_method_id", "auto_renew"])
+            active_sub.save(update_fields=update_fields)
             subscription = active_sub
         else:
             subscription = Subscription.objects.create(
@@ -110,6 +120,8 @@ def process_yookassa_webhook(yookassa_payment_id: str) -> bool:
                 status=Subscription.Status.ACTIVE,
                 starts_at=now,
                 expires_at=now + timedelta(days=payment.plan.duration_days),
+                auto_renew=bool(payment_method_id),
+                yookassa_payment_method_id=payment_method_id,
             )
 
         payment.subscription = subscription
@@ -121,4 +133,43 @@ def process_yookassa_webhook(yookassa_payment_id: str) -> bool:
         payment.save(update_fields=["status"])
 
     return False
+
+
+
+def charge_recurrent_payment(subscription: Subscription) -> bool:
+    """Создаёт рекуррентный (автоматический) платёж по сохранённому payment_method_id."""
+    if not subscription.plan or not subscription.yookassa_payment_method_id:
+        return False
+
+    yoo_payment = YooPayment.create(
+        {
+            "amount": {
+                "value": f"{subscription.plan.price:.2f}",
+                "currency": "RUB",
+            },
+            "capture": True,
+            "payment_method_id": subscription.yookassa_payment_method_id,
+            "description": f"Автопродление подписки «{subscription.plan.name}» для {subscription.user.email}",
+            "metadata": {
+                "user_id": str(subscription.user.id),
+                "plan_id": str(subscription.plan.id),
+                "is_recurrent": "true",
+            },
+        },
+        uuid.uuid4(),
+    )
+
+    Payment.objects.create(
+        user=subscription.user,
+        plan=subscription.plan,
+        yookassa_payment_id=yoo_payment.id,
+        amount=subscription.plan.price,
+        status=Payment.Status.PENDING,
+    )
+
+    # Если ЮKassa провела автосписание мгновенно — сразу продлеваем подписку
+    if yoo_payment.status == "succeeded":
+        return process_yookassa_webhook(yoo_payment.id)
+    return False
+
 

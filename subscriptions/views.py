@@ -64,3 +64,20 @@ class YooKassaWebhookView(View):
 
         # ЮKassa ждёт ответ 200 OK, иначе будет повторять отправку 24 часа
         return HttpResponse(status=200)
+
+
+class CancelAutoRenewView(LoginRequiredMixin, View):
+    """Отключает автопродление текущей активной подписки."""
+
+    def post(self, request):
+        sub = request.user.active_subscription
+        if sub and sub.auto_renew:
+            sub.auto_renew = False
+            sub.save(update_fields=["auto_renew"])
+            messages.success(
+                request,
+                f"Автопродление отключено. Доступ {sub.get_tier_display()} сохранится до {sub.expires_at:%d.%m.%Y}.",
+            )
+        else:
+            messages.info(request, "У вас нет активной подписки с автопродлением.")
+        return redirect("subscriptions:plan_list")

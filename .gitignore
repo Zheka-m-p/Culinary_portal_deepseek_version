@@ -36,3 +36,5 @@ desktop.ini
 .pytest_cache/
 .coverage
 htmlcov/
+
+celerybeat-schedule*

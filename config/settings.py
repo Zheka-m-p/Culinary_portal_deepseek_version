@@ -14,6 +14,8 @@ from pathlib import Path
 
 from decouple import Csv, config
 
+from celery.schedules import crontab
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -233,3 +235,15 @@ CELERY_TIMEZONE = TIME_ZONE  # Берем часовой пояс из наши�
 # --- ЮKassa (тестовые платежи, пока что)---
 YOOKASSA_SHOP_ID = config("YOOKASSA_SHOP_ID", default="")
 YOOKASSA_SECRET_KEY = config("YOOKASSA_SECRET_KEY", default="")
+
+# фоновые задачи для Celery
+CELERY_BEAT_SCHEDULE = {
+    "deactivate-expired-subscriptions-daily": {
+        "task": "subscriptions.tasks.deactivate_expired_subscriptions",
+        "schedule": crontab(hour=23, minute=0),
+    },
+    "renew-expiring-subscriptions-daily": {
+        "task": "subscriptions.tasks.process_expiring_subscriptions",
+        "schedule": crontab(hour=23, minute=5),
+    },
+}
