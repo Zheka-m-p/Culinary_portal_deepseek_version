@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}Запрос на оплату принят — Кулинарный портал{% endblock %}
+
+{% block content %}
+    <div class="row justify-content-center my-5">
+        <div class="col-md-6">
+            <div class="card shadow-sm text-center p-4">
+                <div class="card-body">
+                    <div class="mb-3">
+                        <!-- Иконка часов, а не галочки, так как оплата еще проверяется -->
+                        <i class="bi bi-hourglass-split text-primary" style="font-size: 4rem;"></i>
+                    </div>
+                    <h2 class="h3 mb-3">Спасибо! Запрос принят</h2>
+                    <p class="text-muted mb-4">
+                        Мы проверяем статус вашего платежа в банке.
+                        Как только ЮKassa подтвердит успешную оплату, ваш тариф обновится автоматически (это займет до 1 минуты).
+                    </p>
+                    <div class="d-grid gap-2 d-sm-flex justify-content-sm-center">
+                        <a href="{% url 'subscriptions:plan_list' %}" class="btn btn-primary">
+                            <i class="bi bi-star"></i> К тарифным планам
+                        </a>
+                        <a href="{% url 'recipes:recipe_list' %}" class="btn btn-outline-secondary">
+                            <i class="bi bi-journal-richtext"></i> К рецептам
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

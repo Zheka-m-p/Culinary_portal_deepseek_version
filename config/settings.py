@@ -229,3 +229,7 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = TIME_ZONE  # Берем часовой пояс из наших настроек (Москва)
+
+# --- ЮKassa (тестовые платежи, пока что)---
+YOOKASSA_SHOP_ID = config("YOOKASSA_SHOP_ID", default="")
+YOOKASSA_SECRET_KEY = config("YOOKASSA_SECRET_KEY", default="")

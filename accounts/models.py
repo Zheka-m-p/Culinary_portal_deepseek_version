@@ -121,6 +121,19 @@ class User(AbstractUser):
             return self.Tier.PRO
         return self.Tier.FREE
 
+    @cached_property
+    def active_subscription(self):
+        """Возвращает объект текущей активной подписки (или None)."""
+        return (
+            self.subscriptions.filter(
+                status="active",
+                expires_at__gt=timezone.now(),
+            )
+            .order_by("-expires_at")
+            .first()
+        )
+
+
     # --- ЛИМИТЫ ПО ТАРИФАМ ---
     @property
     def max_published_per_day(self) -> int:

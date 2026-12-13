@@ -9,6 +9,8 @@ urlpatterns = [
     path("auth/", include("allauth.urls")), # для вхда через аккаунты
     path("accounts/", include("accounts.urls")),
     path("recipes/", include("recipes.urls")),
+    path("subscriptions/", include("subscriptions.urls")),
+
 
     # Редирект с корня на список рецептов, чтобы "/" не давал 404.
     # permanent=False — временный (302), а не постоянный (301),
