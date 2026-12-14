@@ -4,6 +4,12 @@ from django.contrib import admin
 from django.urls import include, path
 from django.views.generic import RedirectView
 
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+
+from accounts.api_views import UserMeView
+from subscriptions.api_views import PlanViewSet
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("auth/", include("allauth.urls")), # для вхда через аккаунты
@@ -11,6 +17,17 @@ urlpatterns = [
     path("recipes/", include("recipes.urls")),
     path("subscriptions/", include("subscriptions.urls")),
 
+    # --- API v1: Аутентификация (JWT) ---
+    path("api/v1/auth/login/", TokenObtainPairView.as_view(), name="token_obtain_pair"),     # получить access + refresh токены
+    path("api/v1/auth/refresh/", TokenRefreshView.as_view(), name="token_refresh"),  # обновить access по refresh-токену
+    path("api/v1/", include("recipes.api_urls")),
+
+    # --- API v1: Документация Swagger / OpenAPI ---
+    path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),  # сырой YAML/JSON файл схемы
+    path("api/v1/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"), # красивый интерфейс в браузере
+
+    path("api/v1/auth/me/", UserMeView.as_view(), name="api_user_me"), # GET — получить свой профиль, тариф и лимиты; PATCH — обновить имя/аватар/bio
+    path("api/v1/plans/", PlanViewSet.as_view({"get": "list"}), name="api_plan_list"),   # связываем HTTP-метод GET с действием list (список тарифов) внутри ViewSet
 
     # Редирект с корня на список рецептов, чтобы "/" не давал 404.
     # permanent=False — временный (302), а не постоянный (301),

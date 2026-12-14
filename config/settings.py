@@ -11,10 +11,9 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 from pathlib import Path
-
 from decouple import Csv, config
-
 from celery.schedules import crontab
+from datetime import timedelta
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -53,6 +52,12 @@ INSTALLED_APPS = [
     'allauth.socialaccount',
     'allauth.socialaccount.providers.google',
     'allauth.socialaccount.providers.github',
+
+    # --- DRF & API ---
+    "rest_framework",  # сам фреймворк REST API
+    "rest_framework_simplejwt",  # аутентификация по JWT-токенам
+    "drf_spectacular",  # автогенерация документации Swagger / OpenAPI
+    "django_filters",  # фильтрация списков по GET-параметрам (?category=...)
 
 ]
 
@@ -246,4 +251,51 @@ CELERY_BEAT_SCHEDULE = {
         "task": "subscriptions.tasks.process_expiring_subscriptions",
         "schedule": crontab(hour=23, minute=5),
     },
+}
+
+# --- Django REST Framework ---
+REST_FRAMEWORK = {
+    # Способы авторизации: сначала проверяем JWT-токен из заголовка, затем сессию (удобно для браузера и Swagger)
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "rest_framework.authentication.SessionAuthentication",
+    ),
+    # По умолчанию: читать (GET) могут все, менять (POST/PATCH/DELETE) — только авторизованные
+    "DEFAULT_PERMISSION_CLASSES": (
+        "rest_framework.permissions.IsAuthenticatedOrReadOnly",
+    ),
+    # Подключаем фильтрацию, поиск (?search=) и сортировку (?ordering=) для всех списков
+    "DEFAULT_FILTER_BACKENDS": (
+        "django_filters.rest_framework.DjangoFilterBackend",
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
+    ),
+    # Защита от спама запросами (Throttling)
+    "DEFAULT_THROTTLE_CLASSES": (
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ),
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "30/minute",  # не более 30 запросов в минуту для гостей
+        "user": "60/minute",  # не более 60 запросов в минуту для авторизованных
+    },
+    # Генератор схемы для Swagger UI и постраничная разбивка списков
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 12,
+}
+
+# --- Simple JWT ---
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),  # основной токен живёт 1 час
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),     # токен для обновления живёт 7 дней
+    "AUTH_HEADER_TYPES": ("Bearer",),                # заголовок вида: Authorization: Bearer <token>
+}
+
+# --- Swagger / OpenAPI (drf-spectacular) ---
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Кулинарный портал API",
+    "DESCRIPTION": "REST API для рецептов, категорий, оценок, комментариев и подписок.",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,  # не отдавать саму схему внутри интерфейса Swagger UI
 }
