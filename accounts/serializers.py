@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from .models import User
+from django.contrib.auth.password_validation import validate_password
 
 class UserMeSerializer(serializers.ModelSerializer):
     """Сериализатор профиля текущего авторизованного пользователя."""
@@ -52,3 +53,18 @@ class UserMeSerializer(serializers.ModelSerializer):
             "auto_renew",
             "date_joined",
         )
+
+
+class UserRegisterSerializer(serializers.ModelSerializer):
+    """Сериализатор для регистрации пользователя через API."""
+    password = serializers.CharField(write_only=True, validators=[validate_password])
+
+    class Meta:
+        model = User
+        fields = ("id", "email", "username", "password")
+        extra_kwargs = {
+            "username": {"required": False},  # если не передали — UserManager сгенерирует сам из email
+        }
+
+    def create(self, validated_data):
+        return User.objects.create_user(**validated_data)

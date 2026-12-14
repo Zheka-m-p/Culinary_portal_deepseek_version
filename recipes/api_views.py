@@ -2,12 +2,12 @@ from django.db.models import Avg, Count, Q, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
-from rest_framework import permissions, status, viewsets
+from rest_framework import permissions, status, viewsets, mixins
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from .models import Category, Comment, Rating, Recipe
-from .permissions import IsAuthorOrReadOnly
+from .permissions import IsAuthorOrReadOnly, IsCommentAuthorOrRecipeAuthor
 from .serializers import (
     CategorySerializer,
     CommentSerializer,
@@ -109,3 +109,14 @@ class RecipeViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         serializer.save(recipe=recipe, author=request.user)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class CommentViewSet(
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Редактирование (PATCH/PUT) и удаление (DELETE) комментариев (/api/v1/comments/{id}/)."""
+    queryset = Comment.objects.select_related("author", "recipe__author")
+    serializer_class = CommentSerializer
+    permission_classes = [permissions.IsAuthenticated, IsCommentAuthorOrRecipeAuthor]
