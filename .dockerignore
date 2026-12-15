@@ -1,0 +1,12 @@
+.venv/
+venv/
+.git/
+.github/
+.idea/
+__pycache__/
+*.pyc
+.pytest_cache/
+media/
+staticfiles/
+celerybeat-schedule*
+.env

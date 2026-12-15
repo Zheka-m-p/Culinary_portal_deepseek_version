@@ -49,18 +49,33 @@
                         <hr class="flex-grow-1">
                     </div>
 
-                    <!-- Кнопка GitHub -->
-                    <div class="d-grid gap-2 mb-3">
-                        <a href="{% provider_login_url 'github' %}" class="btn btn-dark">
-                            <i class="bi bi-github"></i> Войти через GitHub
-                        </a>
-                    </div>
+                    {% get_providers as socialaccount_providers %}
+                    {% if socialaccount_providers %}
+                        <div class="d-flex align-items-center my-3">
+                            <hr class="flex-grow-1">
+                            <span class="px-2 text-muted small">или</span>
+                            <hr class="flex-grow-1">
+                        </div>
 
-                    <div class="d-grid gap-2 mb-3">
-                        <a href="{% provider_login_url 'google' %}" class="btn text-white shadow-sm" style="background-color: #4285F4; border-color: #4285F4;">
-                            <i class="bi bi-google me-1"></i> Войти через Google
-                        </a>
-                    </div>
+                        {% for provider in socialaccount_providers %}
+                            {% if provider.id == "github" %}
+                                <!-- Кнопка GitHub -->
+                                <div class="d-grid gap-2 mb-3">
+                                    <a href="{% provider_login_url 'github' %}" class="btn btn-dark">
+                                        <i class="bi bi-github"></i> Войти через GitHub
+                                    </a>
+                                </div>
+                            {% elif provider.id == "google" %}
+                                <!-- Кнопка Google -->
+                                <div class="d-grid gap-2 mb-3">
+                                    <a href="{% provider_login_url 'google' %}" class="btn text-white shadow-sm" style="background-color: #4285F4; border-color: #4285F4;">
+                                        <i class="bi bi-google me-1"></i> Войти через Google
+                                    </a>
+                                </div>
+                            {% endif %}
+                        {% endfor %}
+                    {% endif %}
+
 
 
 

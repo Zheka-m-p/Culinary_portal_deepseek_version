@@ -14,6 +14,7 @@ from pathlib import Path
 from decouple import Csv, config
 from celery.schedules import crontab
 from datetime import timedelta
+import sentry_sdk
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -23,7 +24,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = config('SECRET_KEY')
+SECRET_KEY = config("SECRET_KEY", default="django-insecure-build-key")
+
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = config('DEBUG', default=False, cast=bool)
@@ -63,6 +65,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',  # раздача статики в Docker / Gunicorn
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -101,21 +104,25 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": config("DB_NAME"),
-        "USER": config("DB_USER"),
-        "PASSWORD": config("DB_PASSWORD"),
+        "NAME": config("DB_NAME", default=""), # дефаулт здесь заглушка чисто для сборки докер-образа
+        "USER": config("DB_USER", default=""), # дефаулт здесь заглушка чисто для сборки докер-образа
+        "PASSWORD": config("DB_PASSWORD", default=""), # дефаулт здесь заглушка чисто для сборки докер-образа
         "HOST": config("DB_HOST", default="localhost"),
         "PORT": config("DB_PORT", default="5432"),
     }
 }
 
+# Читаем базовый URL Redis из .env (на ПК по умолчанию 127.0.0.1, в Docker передадим redis://redis:6379)
+REDIS_URL = config("REDIS_URL", default="redis://127.0.0.1:6379")
+
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
-        "LOCATION": "redis://127.0.0.1:6379",
+        "LOCATION": f"{REDIS_URL}/1",  # 1-я база Redis под кэш сайта
     }
 }
 
@@ -230,8 +237,8 @@ SOCIALACCOUNT_PROVIDERS = {
 }
 
 # --- Celery (фоновые задачи) ---
-CELERY_BROKER_URL = "redis://127.0.0.1:6379/0"  # Используем Redis как брокер очереди
-CELERY_RESULT_BACKEND = "redis://127.0.0.1:6379/0" # Где хранить результаты задач
+CELERY_BROKER_URL = f"{REDIS_URL}/0"      # 0-я база Redis под очередь задач Celery
+CELERY_RESULT_BACKEND = f"{REDIS_URL}/0"  # где хранить результаты задач
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
@@ -299,3 +306,13 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,  # не отдавать саму схему внутри интерфейса Swagger UI
 }
+
+# --- Sentry (мониторинг 500-х ошибок на продакшене) ---
+# Если в .env задан SENTRY_DSN — включаем отправку ошибок (на проде), если пусто — спит
+SENTRY_DSN = config("SENTRY_DSN", default="")
+if SENTRY_DSN:
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        traces_sample_rate=0.2,  # отправляем 20% замеров производительности (чтобы не съесть бесплатный лимит)
+        send_default_pii=False,  # не отправляем лишние персональные данные (пароли/куки)
+    )
